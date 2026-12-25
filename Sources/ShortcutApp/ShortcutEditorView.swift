@@ -1,0 +1,450 @@
+import AppKit
+import Combine
+import ShortcutCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum ShortcutActionChoice: String, CaseIterable, Identifiable {
+    case application
+    case website
+    case fileOrFolder
+    case browser
+    case webSearch
+    case convertFile
+    case terminalCommand
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .application: tr("Apri un’app")
+        case .website: tr("Apri un sito web")
+        case .fileOrFolder: tr("Apri file/cartella")
+        case .browser: tr("Apri browser")
+        case .webSearch: tr("Cerca app e web")
+        case .convertFile: tr("Converti file")
+        case .terminalCommand: tr("Comando Terminale")
+        }
+    }
+    var systemImage: String {
+        switch self {
+        case .application: "macwindow"
+        case .website: "link"
+        case .fileOrFolder: "folder"
+        case .browser: "globe"
+        case .webSearch: "magnifyingglass"
+        case .convertFile: "arrow.triangle.2.circlepath"
+        case .terminalCommand: "terminal.fill"
+        }
+    }
+
+    /// Whether the user picks what to open. The other actions always do the same thing.
+    var needsTarget: Bool {
+        switch self {
+        case .application, .website, .fileOrFolder: true
+        case .browser, .webSearch, .convertFile, .terminalCommand: false
+        }
+    }
+
+    /// The fixed names this action may have been saved with, in every language.
+    var savedNames: Set<String> {
+        switch self {
+        case .application, .website, .fileOrFolder: []
+        case .browser: everyTranslation(of: "Apri browser")
+        // Its name in the first version, before it also found apps.
+        case .webSearch: everyTranslation(of: "Cerca app e web").union(["Cerca online"])
+        case .convertFile: everyTranslation(of: "Converti file")
+        case .terminalCommand: everyTranslation(of: "Comando Terminale")
+        }
+    }
+
+    init(_ action: ShortcutAction) {
+        switch action {
+        case .openApplication: self = .application
+        case .openWebsite: self = .website
+        case .openItem: self = .fileOrFolder
+        case .openDefaultBrowser: self = .browser
+        case .searchWeb: self = .webSearch
+        case .convertFile: self = .convertFile
+        case .runTerminalCommand: self = .terminalCommand
+        }
+    }
+}
+
+/// Gives the actions with a fixed name the one of the current language. Names chosen by the user stay.
+func updateFixedNames(in store: ShortcutStore) {
+    for var shortcut in store.shortcuts {
+        let choice = ShortcutActionChoice(shortcut.action)
+        guard shortcut.name != choice.title, choice.savedNames.contains(shortcut.name) else { continue }
+        shortcut.name = choice.title
+        // The shortcut works with any name, so a failure here is not worth interrupting the user.
+        try? store.update(shortcut)
+    }
+}
+
+@MainActor
+final class ShortcutEditorModel: ObservableObject {
+    let existing: ShortcutDefinition?
+
+    @Published var name: String
+    @Published var actionChoice: ShortcutActionChoice
+    @Published var target: String
+    @Published var hotKey: ShortcutHotKey
+    @Published var isRecording = false
+    @Published var errorMessage: String?
+
+    /// The existing hotkeys must pause while a new one is chosen, or they would run instead.
+    var onRecordingChange: ((Bool) -> Void)?
+    let recorder = HotKeyRecorder()
+
+    var action: ShortcutAction {
+        switch actionChoice {
+        case .application:
+            .openApplication(path: target.trimmingCharacters(in: .whitespacesAndNewlines))
+        case .website:
+            .openWebsite(url: target.trimmingCharacters(in: .whitespacesAndNewlines))
+        case .fileOrFolder:
+            .openItem(path: target)
+        case .browser:
+            .openDefaultBrowser
+        case .webSearch:
+            .searchWeb
+        case .convertFile:
+            .convertFile
+        case .terminalCommand:
+            .runTerminalCommand(command: target)
+        }
+    }
+
+    var canSave: Bool {
+        hasFixedName
+            || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// An action without anything to choose takes its own name, which the user cannot change.
+    var hasFixedName: Bool { !actionChoice.needsTarget }
+
+    /// `name` keeps what the user wrote, in case they go back to an action that needs it.
+    var savedName: String { hasFixedName ? actionChoice.title : name }
+
+    init(existing: ShortcutDefinition?) {
+        self.existing = existing
+        name = existing?.name ?? ""
+        hotKey = existing?.hotKey ?? ShortcutHotKey(
+            keyCode: 40,
+            modifiers: .command,
+            keyLabel: "K"
+        )
+        switch existing?.action {
+        case .openApplication(let path):
+            actionChoice = .application
+            target = path
+        case .openWebsite(let url):
+            actionChoice = .website
+            target = url
+        case .openItem(let path):
+            actionChoice = .fileOrFolder
+            target = path
+        case .openDefaultBrowser:
+            actionChoice = .browser
+            target = ""
+        case .searchWeb:
+            actionChoice = .webSearch
+            target = ""
+        case .convertFile:
+            actionChoice = .convertFile
+            target = ""
+        case .runTerminalCommand(let command):
+            actionChoice = .terminalCommand
+            target = command
+        case nil:
+            actionChoice = .application
+            target = ""
+        }
+        if hasFixedName { name = "" }
+    }
+
+    func chooseApplication() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsOtherFileTypes = false
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                target = url.path
+                if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    name = url.deletingPathExtension().lastPathComponent
+                }
+            }
+        }
+    }
+
+    func chooseFileOrFolder() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.item]
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                target = url.path
+                if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    name = url.lastPathComponent
+                }
+            }
+        }
+    }
+
+    /// Starts waiting for a new hotkey, or stops when it is already waiting.
+    func startRecording(in window: NSWindow? = NSApplication.shared.keyWindow) {
+        guard !isRecording else {
+            stopRecording()
+            return
+        }
+        isRecording = true
+        recorder.start(in: window, onListening: { [weak self] in self?.onRecordingChange?($0) }) { [weak self] hotKey in
+            if let hotKey { self?.hotKey = hotKey }
+            self?.isRecording = false
+        }
+    }
+
+    func stopRecording() {
+        recorder.cancel()
+    }
+
+    func dismissError() {
+        errorMessage = nil
+    }
+}
+
+struct ShortcutEditorView: View {
+    @ObservedObject var editor: ShortcutEditorModel
+    let onSave: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CapsuleStyle.spacing) {
+            Text(editor.existing == nil ? tr("Nuova shortcut") : tr("Modifica shortcut"))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 8)
+
+            if editor.hasFixedName {
+                fixedName
+            } else {
+                CapsuleField(label: tr("Nome"), text: $editor.name)
+            }
+
+            actionChoices
+                .padding(.vertical, 12)
+
+            target
+
+            HStack(spacing: CapsuleStyle.spacing) {
+                Text(tr("Hotkey"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(CapsuleStyle.secondaryText)
+                Spacer()
+                HotKeyButton(name: tr("Hotkey"), hotKey: editor.hotKey, recorder: editor.recorder) {
+                    editor.startRecording()
+                }
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, CapsuleStyle.inset)
+            .frame(height: CapsuleStyle.height)
+            .modifier(CapsuleRowSurface(isFocused: editor.isRecording))
+
+            hint(
+                editor.isRecording
+                    ? tr("Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare.")
+                    : tr("Le hotkey funzionano mentre l’app è aperta.")
+            )
+
+            HStack(spacing: CapsuleStyle.spacing) {
+                Spacer()
+                Button(tr("Annulla"), role: .cancel, action: onCancel)
+                    .buttonStyle(CapsuleButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button(editor.existing == nil ? tr("Crea") : tr("Salva"), action: onSave)
+                    .buttonStyle(CapsuleButtonStyle(kind: .primary))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!editor.canSave)
+            }
+            .padding(.top, 12)
+        }
+        .padding(20)
+        .tint(.white)
+        .alert(
+            tr("Controlla i dati inseriti"),
+            isPresented: Binding(
+                get: { editor.errorMessage != nil },
+                set: { if !$0 { editor.dismissError() } }
+            )
+        ) {
+            Button("OK", role: .cancel, action: editor.dismissError)
+        } message: {
+            Text(editor.errorMessage ?? "")
+        }
+        .onDisappear(perform: editor.stopRecording)
+    }
+
+    /// Looks like the name field, without its border and fill: there is nothing to write.
+    private var fixedName: some View {
+        HStack(spacing: CapsuleStyle.spacing) {
+            Text(tr("Nome"))
+                .foregroundStyle(CapsuleStyle.secondaryText)
+                .frame(width: 112, alignment: .leading)
+            Text(editor.savedName)
+                .foregroundStyle(.white)
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 13, weight: .medium))
+        .padding(.horizontal, 16)
+        .frame(height: CapsuleStyle.height)
+        .accessibilityElement(children: .combine)
+        .help(tr("Questa azione ha un nome fisso"))
+    }
+
+    private var actionChoices: some View {
+        VStack(alignment: .leading, spacing: CapsuleStyle.spacing) {
+            Text(tr("Azione"))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.leading, 4)
+
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: CapsuleStyle.spacing),
+                    GridItem(.flexible(), spacing: CapsuleStyle.spacing)
+                ],
+                spacing: CapsuleStyle.spacing
+            ) {
+                ForEach(ShortcutActionChoice.allCases) { choice in
+                    ActionChoiceButton(choice: choice, isSelected: editor.actionChoice == choice) {
+                        editor.actionChoice = choice
+                    }
+                }
+            }
+        }
+        .onChange(of: editor.actionChoice) { _, _ in editor.target = "" }
+    }
+
+    @ViewBuilder
+    private var target: some View {
+        switch editor.actionChoice {
+        case .application:
+            CapsuleField(label: tr("Applicazione"), text: $editor.target, choose: editor.chooseApplication)
+        case .website:
+            CapsuleField(label: tr("Indirizzo web"), text: $editor.target)
+        case .fileOrFolder:
+            CapsuleField(label: tr("File o cartella"), text: $editor.target, choose: editor.chooseFileOrFolder)
+        case .convertFile:
+            actionHint(tr("Sceglierai il file da convertire quando attivi la shortcut."))
+        case .terminalCommand:
+            actionHint(tr("La capsula ti chiederà il comando quando attivi la shortcut."))
+        case .webSearch:
+            actionHint(tr("Apre una capsula che cerca tra le app del Mac e sul web."))
+        case .browser:
+            EmptyView()
+        }
+    }
+
+    /// Sits closer to the choices it explains than to the hotkey below.
+    private func actionHint(_ text: String) -> some View {
+        hint(text)
+            .padding(.top, -10)
+            .padding(.bottom, 12)
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(CapsuleStyle.secondaryText)
+            .padding(.horizontal, 16)
+    }
+}
+
+/// Shows a hotkey and, when clicked, waits for a new one.
+struct HotKeyButton: View {
+    let name: String
+    let hotKey: ShortcutHotKey
+    @ObservedObject var recorder: HotKeyRecorder
+    let record: () -> Void
+
+    var body: some View {
+        Button(recorder.isRecording ? recorder.title : hotKey.displayText, action: record)
+            .buttonStyle(CapsuleButtonStyle(kind: recorder.isRecording ? .primary : .secondary))
+            .help(recorder.isRecording ? tr("Esc per annullare") : tr("Cambia la combinazione di tasti"))
+            .accessibilityLabel(
+                recorder.isRecording ? tr("Premi la combinazione") : "\(name) \(hotKey.displayText)"
+            )
+    }
+}
+
+/// A labelled text field drawn as a capsule. Clicking anywhere on it starts typing.
+private struct CapsuleField: View {
+    let label: String
+    @Binding var text: String
+    var choose: (() -> Void)?
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: CapsuleStyle.spacing) {
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(CapsuleStyle.secondaryText)
+                .frame(width: 112, alignment: .leading)
+                .accessibilityHidden(true)
+            TextField(label, text: $text, prompt: Text(verbatim: ""))
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white)
+                .focused($isFocused)
+                .accessibilityLabel(label)
+            if let choose {
+                Button(tr("Scegli…"), action: choose)
+                    .buttonStyle(CapsuleButtonStyle())
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, choose == nil ? 16 : CapsuleStyle.inset)
+        .frame(height: CapsuleStyle.height)
+        .modifier(CapsuleRowSurface(isFocused: isFocused))
+        .contentShape(Capsule())
+        .onTapGesture { isFocused = true }
+    }
+}
+
+private struct ActionChoiceButton: View {
+    let choice: ShortcutActionChoice
+    let isSelected: Bool
+    let action: () -> Void
+    @StateObject private var hover = CapsuleHover()
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                CapsuleChip(systemImage: choice.systemImage, isSelected: isSelected)
+                Text(choice.title)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, CapsuleStyle.inset)
+            .frame(height: CapsuleStyle.height)
+            .modifier(CapsuleRowSurface(isHovered: hover.isInside, isFocused: isSelected))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .contentShape(.focusEffect, Capsule())
+        .onHover { hover.isInside = $0 }
+        .accessibilityLabel(choice.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}

@@ -1,0 +1,59 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+Aqua
+
+## Stack
+
+SwiftUI and Swift; this native stack was chosen over a Rust/Swift bridge or Python.
+
+## Users
+
+A Mac user who wants to launch common apps and websites quickly.
+
+## Product Purpose
+
+Create, edit, and run keyboard shortcuts that open an application, website, local file, or folder. Success means setting up a shortcut quickly and running its action from the app or its hotkey.
+
+## Positioning
+
+No distinct market positioning has been established.
+
+## Operating Context
+
+The app starts with no predefined shortcuts and guides the user to create the first one. Saved shortcuts can be run by clicking them in the app or using their assigned hotkeys.
+
+## Capabilities and Constraints
+
+- Shortcuts can open an application, an HTTP/HTTPS website, or a local file or folder, and convert files using formats supported by macOS APIs.
+- File conversion never overwrites the source and does not bundle third-party converters; common archive conversion is not included.
+- Each shortcut has a name, one action, and a hotkey. Actions without an app, site, or file to choose (open the browser, search the web, convert files, Terminal command) have a fixed name that cannot be changed. One action per shortcut is an implementation assumption for the first version.
+- Hotkeys are assumed to work globally while another app is active.
+- Closing all windows leaves the app running from the menu bar, with its hotkeys still registered.
+- Settings can control Dock visibility and enable launching the app at login; Dock visibility is on by default.
+- Settings open with `⌘,`.
+- Saved shortcuts can be searched and deleted with confirmation.
+- The app is available in English, Italian, and Spanish. It follows macOS unless the user chooses a language in Settings; the change is immediate.
+- The search action opens a Spotlight-like capsule at the pointer. While typing it lists matching installed apps, then a web search that opens in the default browser with the search engine chosen in Settings.
+- A quick search opens at the pointer with its own global hotkey (`⌘⇧Space`, changeable in Settings) and runs the chosen shortcut.
+- The menu bar menu lists the saved shortcuts with their hotkeys and runs them without opening the window.
+- Shortcuts are stored locally on the Mac.
+
+## Brand Commitments
+
+SwiftUI for a modern macOS-native interface; the app stays simple, customizable, and efficient.
+
+Every screen shares the look of the Terminal capsule: black glass in any system theme, capsule-shaped rows with a round icon, and solid white only for the main action or the current choice. The shared pieces live in `Sources/ShortcutApp/CapsuleDesign.swift`; system dialogs and file panels stay native.
+
+## Evidence on Hand
+
+No existing app, brand assets, or product data were provided.
+
+## Product Principles
+
+- Keep creating and running shortcuts direct.
+- Prefer native macOS behavior and controls.
+- Add action types only when a concrete need is established.

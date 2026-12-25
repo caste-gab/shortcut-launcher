@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="220" viewBox="0 0 180 220">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff" stop-opacity=".68"/><stop offset="1" stop-color="#b7e0e3" stop-opacity=".46"/></linearGradient>
+    <filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="7" stdDeviation="9" flood-color="#27345c" flood-opacity=".18"/></filter>
+  </defs>
+  <g filter="url(#s)">
+    <path d="M45 18h58l32 32v130a12 12 0 0 1-12 12H45a12 12 0 0 1-12-12V30a12 12 0 0 1 12-12Z" fill="url(#g)" stroke="#fff" stroke-opacity=".96" stroke-width="2"/>
+    <path d="M103 18v32h32" fill="#d5efee" fill-opacity=".5" stroke="#fff" stroke-opacity=".9" stroke-width="1.5"/>
+    <path d="M52 82h47M52 92h37" stroke="#fff" stroke-opacity=".88" stroke-width="2" stroke-linecap="round"/>
+    <path d="m50 154 20-23 18 17 14-20 23 27Z" fill="#5aafb2" fill-opacity=".8"/>
+    <circle cx="106" cy="124" r="6" fill="#f2ca70" fill-opacity=".94"/>
+    <text x="90" y="180" text-anchor="middle" fill="#263c45" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="17" font-weight="700">TIFF</text>
+  </g>
+</svg>

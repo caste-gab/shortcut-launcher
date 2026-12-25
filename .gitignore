@@ -1,0 +1,15 @@
+# Build
+.build/
+dist/
+.swiftpm/
+xcuserdata/
+
+# macOS
+.DS_Store
+
+# Personal or local only: never publish
+scripts/local.env
+/shortcuts*.json
+backup-non-toccare/
+.superpowers/
+.impeccable/

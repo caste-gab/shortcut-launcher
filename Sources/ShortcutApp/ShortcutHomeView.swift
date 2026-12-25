@@ -1,0 +1,269 @@
+import ShortcutCore
+import SwiftUI
+
+struct ShortcutHomeView: View {
+    @ObservedObject var model: ShortcutAppModel
+    let openSettings: () -> Void
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.automatic
+
+    var body: some View {
+        Group {
+            if model.store == nil {
+                CapsuleMessage(
+                    systemImage: "exclamationmark.triangle.fill",
+                    title: tr("Impossibile caricare le shortcut"),
+                    detail: model.errorMessage ?? tr("Riavvia l’app dopo aver verificato i dati salvati.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .topTrailing) { settingsButton.padding(.horizontal, CapsuleStyle.windowMargin) }
+            } else if model.shortcuts.isEmpty {
+                emptyState
+                    .overlay(alignment: .topTrailing) { settingsButton.padding(.horizontal, CapsuleStyle.windowMargin) }
+            } else {
+                VStack(spacing: 12) {
+                    commandBar
+                    shortcutList
+                }
+            }
+        }
+        // Draws every text again in the new language.
+        .id(language)
+        .padding(.top, 4)
+        .frame(minWidth: 480, maxWidth: .infinity, minHeight: 340, maxHeight: .infinity)
+        .background(CapsuleWindowBackground())
+        .tint(.white)
+        .sheet(isPresented: $model.isEditorPresented, onDismiss: model.finishEditing) {
+            if let editor = model.editor {
+                ShortcutEditorView(
+                    editor: editor,
+                    onSave: model.saveEditor,
+                    onCancel: model.finishEditing
+                )
+                .frame(width: 460)
+                .presentationBackground { CapsuleWindowBackground() }
+            }
+        }
+        .alert(
+            tr("Operazione non riuscita"),
+            isPresented: Binding(
+                get: { model.errorMessage != nil },
+                set: { if !$0 { model.dismissError() } }
+            )
+        ) {
+            Button("OK", role: .cancel, action: model.dismissError)
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+        .confirmationDialog(
+            tr("Eliminare “\(model.shortcutToDelete?.name ?? "")”?"),
+            isPresented: Binding(
+                get: { model.shortcutToDelete != nil },
+                set: { if !$0 { model.shortcutToDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(tr("Elimina"), role: .destructive, action: model.deletePendingShortcut)
+            Button(tr("Annulla"), role: .cancel) { model.shortcutToDelete = nil }
+        }
+        .onAppear(perform: model.refreshHotKeys)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 20) {
+            CapsuleMessage(
+                systemImage: "keyboard",
+                title: tr("Crea la tua prima shortcut"),
+                detail: tr("Apri app, siti e file con un clic o una combinazione di tasti.")
+            )
+            Button(tr("Crea shortcut")) {
+                model.beginEditing()
+            }
+            .buttonStyle(CapsuleButtonStyle(kind: .primary))
+            .keyboardShortcut(.defaultAction)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(32)
+    }
+
+    /// Search, order, settings, and the main action, laid out like the Terminal capsule.
+    private var commandBar: some View {
+        SearchCapsule(text: $model.searchText) {
+            Button {
+                model.cycleShortcutListOrder()
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+            }
+            .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
+            .help(tr("Ordine: \(model.shortcutListOrder.title)"))
+            .accessibilityLabel(tr("Ordine: \(model.shortcutListOrder.title)"))
+
+            settingsButton
+
+            Button {
+                model.beginEditing()
+            } label: {
+                Image(systemName: "plus")
+            }
+            .buttonStyle(CapsuleButtonStyle(kind: .primary, isRound: true))
+            .help(tr("Crea una shortcut"))
+            .accessibilityLabel(tr("Nuova shortcut"))
+        }
+        .padding(.horizontal, CapsuleStyle.windowMargin)
+    }
+
+    private var settingsButton: some View {
+        Button(action: openSettings) {
+            Image(systemName: "gearshape.fill")
+        }
+        .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
+        .help(tr("Impostazioni ⌘,"))
+        .accessibilityLabel(tr("Impostazioni"))
+    }
+
+    @ViewBuilder
+    private var shortcutList: some View {
+        if model.filteredShortcuts.isEmpty {
+            CapsuleMessage(
+                systemImage: "magnifyingglass",
+                title: tr("Nessuna shortcut trovata"),
+                detail: tr("Prova un altro nome o indirizzo.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, 32)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: CapsuleStyle.spacing) {
+                    ForEach(model.filteredShortcuts) { shortcut in
+                        ShortcutCapsule(
+                            shortcut: shortcut,
+                            summary: actionSummary(shortcut.action),
+                            run: { run(shortcut) },
+                            edit: { model.beginEditing(shortcut) },
+                            delete: { model.requestDelete(shortcut) }
+                        )
+                    }
+                }
+                .padding(.horizontal, CapsuleStyle.windowMargin)
+                .padding(.bottom, CapsuleStyle.windowMargin)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private func run(_ shortcut: ShortcutDefinition) {
+        do {
+            try model.run(shortcut)
+        } catch {
+            model.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func actionSummary(_ action: ShortcutAction) -> String {
+        switch action {
+        case .openApplication(let path):
+            return tr("Apri app · \(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)")
+        case .openWebsite(let url):
+            return tr("Apri sito · \(url)")
+        case .openItem(let path):
+            return tr("Apri file/cartella · \(URL(fileURLWithPath: path).lastPathComponent)")
+        case .openDefaultBrowser:
+            return tr("Apri browser")
+        case .searchWeb:
+            return ShortcutActionChoice.webSearch.title
+        case .convertFile:
+            return tr("Converti file")
+        case .runTerminalCommand:
+            return tr("Comando Terminale")
+        }
+    }
+}
+
+private struct SearchCapsule<Actions: View>: View {
+    @Binding var text: String
+    @ViewBuilder let actions: Actions
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: CapsuleStyle.spacing) {
+            CapsuleChip(systemImage: "magnifyingglass")
+            TextField(tr("Cerca shortcut"), text: $text, prompt: Text(verbatim: ""))
+            .textFieldStyle(.plain)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(.white)
+            .focused($isFocused)
+            .onExitCommand { text = "" }
+            .accessibilityLabel(tr("Cerca shortcut"))
+            .background(alignment: .leading) {
+                // The system prompt ignores its color while the field does not have the keyboard.
+                if text.isEmpty {
+                    Text(tr("Cerca shortcut"))
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(CapsuleStyle.secondaryText)
+                        .accessibilityHidden(true)
+                }
+            }
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
+                .help(tr("Cancella la ricerca (Esc)"))
+                .accessibilityLabel(tr("Cancella la ricerca"))
+            }
+            actions
+        }
+        .padding(.horizontal, CapsuleStyle.inset)
+        .frame(height: CapsuleStyle.height)
+        .modifier(CapsuleRowSurface(isFocused: isFocused))
+        .contentShape(Capsule())
+        .onTapGesture { isFocused = true }
+    }
+}
+
+private struct ShortcutCapsule: View {
+    let shortcut: ShortcutDefinition
+    let summary: String
+    let run: () -> Void
+    let edit: () -> Void
+    let delete: () -> Void
+    @StateObject private var hover = CapsuleHover()
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button(action: run) {
+                HStack(spacing: 10) {
+                    CapsuleChip(systemImage: ShortcutActionChoice(shortcut.action).systemImage)
+                    // An action with a fixed name already says what it does.
+                    CapsuleLabel(title: shortcut.name, detail: summary == shortcut.name ? nil : summary)
+                    CapsuleKeys(text: shortcut.hotKey.displayText)
+                        .accessibilityLabel(tr("Hotkey \(shortcut.hotKey.displayText)"))
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .contentShape(.focusEffect, Capsule())
+            .accessibilityHint(tr("Esegue questa shortcut"))
+            .padding(.trailing, 6)
+
+            Button(action: edit) {
+                Image(systemName: "pencil")
+            }
+            .help(tr("Modifica \(shortcut.name)"))
+            .accessibilityLabel(tr("Modifica \(shortcut.name)"))
+
+            Button(action: delete) {
+                Image(systemName: "trash")
+            }
+            .help(tr("Elimina \(shortcut.name)"))
+            .accessibilityLabel(tr("Elimina \(shortcut.name)"))
+        }
+        .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
+        .padding(.horizontal, 10)
+        .frame(height: CapsuleStyle.rowHeight)
+        .modifier(CapsuleRowSurface(isHovered: hover.isInside))
+        .onHover { hover.isInside = $0 }
+    }
+}

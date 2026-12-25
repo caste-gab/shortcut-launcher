@@ -1,0 +1,558 @@
+import AppKit
+import Combine
+import ServiceManagement
+import ShortcutCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+@main
+@MainActor
+enum ShortcutMain {
+    private static var appDelegate: ShortcutAppDelegate?
+
+    static func main() {
+        let application = NSApplication.shared
+        application.setActivationPolicy(
+            DockIconPreference.activationPolicy(
+                showInDock: DockIconPreference.value(from: .standard)
+            )
+        )
+        let delegate = ShortcutAppDelegate()
+        appDelegate = delegate
+        application.delegate = delegate
+        application.run()
+    }
+}
+
+@MainActor
+final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let model = ShortcutAppModel()
+    private var window: NSWindow?
+    private var settingsWindow: NSWindow?
+    private var statusItem: NSStatusItem?
+    private var settingsShortcutMonitor: Any?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        configureMainMenu()
+        configureStatusItem()
+        model.onLanguageChange = { [weak self] in self?.updateLanguage() }
+        model.onLaunchFailure = { [weak self] in self?.showMainWindow(nil) }
+        settingsShortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard settingsShortcutMatches(event) else { return event }
+            self?.showSettings(nil)
+            return nil
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = tr("Le tue shortcut")
+        window.isReleasedWhenClosed = false
+        CapsuleStyle.apply(to: window)
+        window.contentView = NSHostingView(
+            rootView: ShortcutHomeView(model: model) { [weak self] in self?.showSettings(nil) }
+        )
+        window.center()
+        self.window = window
+        showMainWindow(nil)
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        model.refreshLoginItemStatus()
+    }
+
+    private func configureMainMenu() {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Shortcut Launcher")
+        let settingsItem = makeSettingsMenuItem(action: #selector(showSettings(_:)), target: self)
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
+
+        let quitItem = NSMenuItem(
+            title: tr("Esci da Shortcut Launcher"),
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        quitItem.target = NSApplication.shared
+        appMenu.addItem(quitItem)
+        appMenuItem.title = "Shortcut Launcher"
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: tr("Modifica"))
+        for (title, action, key) in [
+            (tr("Annulla (modifica)"), "undo:", "z"),
+            (tr("Ripeti"), "redo:", "Z"),
+            (tr("Taglia"), "cut:", "x"),
+            (tr("Copia"), "copy:", "c"),
+            (tr("Incolla"), "paste:", "v"),
+            (tr("Seleziona tutto"), "selectAll:", "a")
+        ] {
+            editMenu.addItem(NSMenuItem(title: title, action: Selector(action), keyEquivalent: key))
+        }
+        editMenuItem.title = tr("Modifica")
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        let windowMenu = makeWindowMenu()
+        let windowMenuItem = NSMenuItem()
+        windowMenuItem.title = windowMenu.title
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+        NSApplication.shared.windowsMenu = windowMenu
+        NSApplication.shared.mainMenu = mainMenu
+    }
+
+    private func configureStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = ShortcutStatusBarIcon.makeTemplateImage()
+        item.button?.imagePosition = .imageOnly
+        item.button?.imageScaling = .scaleProportionallyDown
+        item.button?.toolTip = "Shortcut Launcher"
+        statusItem = item
+        configureStatusMenu()
+    }
+
+    private func configureStatusMenu() {
+        statusItem?.menu = makeBackgroundMenu(
+            target: self,
+            openMainAction: #selector(showMainWindow(_:)),
+            settingsAction: #selector(showSettings(_:))
+        )
+        statusItem?.menu?.delegate = self
+    }
+
+    /// The windows drawn by SwiftUI update by themselves.
+    private func updateLanguage() {
+        configureMainMenu()
+        configureStatusMenu()
+        window?.title = tr("Le tue shortcut")
+        settingsWindow?.title = tr("Impostazioni")
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        updateBackgroundMenu(
+            menu,
+            shortcuts: model.shortcuts,
+            searchHotKey: model.quickSearchIsActive ? model.quickSearchHotKey : nil,
+            target: self,
+            searchAction: #selector(openQuickSearch(_:)),
+            runAction: #selector(launchShortcut(_:))
+        )
+    }
+
+    @objc private func openQuickSearch(_ sender: Any?) {
+        model.openQuickSearch()
+    }
+
+    @objc private func launchShortcut(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        model.launch(id: id)
+    }
+
+    @objc private func showMainWindow(_ sender: Any?) {
+        window?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func showSettings(_ sender: Any?) {
+        if settingsWindow?.isVisible != true { model.transferSummary = nil }
+        if settingsWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: ShortcutSettingsView.width, height: 360),
+                styleMask: [.titled, .closable, .miniaturizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = tr("Impostazioni")
+            window.isReleasedWhenClosed = false
+            CapsuleStyle.apply(to: window)
+            // Show every section when the screen allows it; on smaller screens the settings scroll.
+            let idealHeight = NSHostingView(
+                rootView: ShortcutSettingsView(model: model).fixedSize(horizontal: false, vertical: true)
+            ).fittingSize.height
+            let availableHeight = (NSScreen.main?.visibleFrame.height ?? idealHeight) - 60
+            window.contentView = NSHostingView(rootView: ShortcutSettingsView(model: model))
+            // The content also extends below the transparent title bar.
+            let titleBarHeight = window.frame.height - window.contentLayoutRect.height
+            window.setContentSize(CGSize(
+                width: ShortcutSettingsView.width,
+                height: min(idealHeight + titleBarHeight, availableHeight)
+            ))
+            window.center()
+            settingsWindow = window
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldHandleReopen(
+        _ sender: NSApplication,
+        hasVisibleWindows flag: Bool
+    ) -> Bool {
+        if !flag { showMainWindow(nil) }
+        return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+}
+
+struct SettingsError {
+    let title: String
+    let message: String
+}
+
+@MainActor
+final class ShortcutAppModel: ObservableObject {
+    let store: ShortcutStore?
+    let runner = ShortcutRunner(
+        openURL: { NSWorkspace.shared.open($0) },
+        openDefaultBrowser: {
+            guard let httpsURL = URL(string: "https://example.com"),
+                  let applicationURL = NSWorkspace.shared.urlForApplication(toOpen: httpsURL) else {
+                return false
+            }
+            return NSWorkspace.shared.open(applicationURL)
+        }
+    )
+    let hotKeys = GlobalHotKeyManager()
+    let conversionOverlay = ConversionOverlayCoordinator()
+    let terminalCapsule = TerminalCommandCapsuleCoordinator()
+    let quickSearch = QuickSearchCoordinator()
+    let applicationCatalog: ApplicationCatalog
+    let webSearch: WebSearchCoordinator
+    let quickSearchRecorder = HotKeyRecorder()
+    /// Errors appear in the main window, which may be closed when a shortcut starts from elsewhere.
+    var onLaunchFailure: (() -> Void)?
+    var onLanguageChange: (() -> Void)?
+    @Published private(set) var quickSearchHotKey = QuickSearchPreference.value(from: .standard)
+    @Published private(set) var quickSearchIsActive = true
+    @Published private(set) var shortcuts: [ShortcutDefinition]
+    @Published var errorMessage: String?
+    @Published var editor: ShortcutEditorModel?
+    @Published var isEditorPresented = false
+    @Published var searchText = ""
+    @Published private(set) var shortcutListOrder: ShortcutListOrder = .current
+    @Published var shortcutToDelete: ShortcutDefinition?
+    @Published private(set) var launchesAtLogin = SMAppService.mainApp.status == .enabled
+    @Published private(set) var loginItemNeedsApproval = SMAppService.mainApp.status == .requiresApproval
+    @Published var settingsError: SettingsError?
+    @Published var transferSummary: String?
+
+    var filteredShortcuts: [ShortcutDefinition] {
+        shortcutListOrder.applying(to: shortcuts, matching: searchText)
+    }
+
+    func cycleShortcutListOrder() {
+        shortcutListOrder = shortcutListOrder.next
+    }
+
+    init() {
+        let applicationCatalog = ApplicationCatalog()
+        self.applicationCatalog = applicationCatalog
+        webSearch = WebSearchCoordinator(catalog: applicationCatalog)
+        let supportURL = FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ShortcutLauncherV2", isDirectory: true)
+        do {
+            store = try ShortcutStore(fileURL: supportURL.appendingPathComponent("shortcuts.json"))
+            if let store { updateFixedNames(in: store) }
+            shortcuts = store?.shortcuts ?? []
+        } catch {
+            store = nil
+            shortcuts = []
+            errorMessage = tr("Non riesco a leggere le shortcut salvate: \(error.localizedDescription)")
+        }
+
+        hotKeys.onTrigger = { [weak self] id in
+            Task { @MainActor in self?.run(id: id) }
+        }
+        applicationCatalog.refresh()
+        hotKeys.onQuickSearch = { [weak self] in
+            Task { @MainActor in self?.openQuickSearch() }
+        }
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            refreshLoginItemStatus()
+            settingsError = nil
+        } catch {
+            refreshLoginItemStatus()
+            settingsError = SettingsError(
+                title: tr("Impossibile aggiornare l’avvio al login"),
+                message: error.localizedDescription
+            )
+        }
+    }
+
+    func setLanguage(_ language: AppLanguage) {
+        language.save(to: .standard)
+        if let store {
+            updateFixedNames(in: store)
+            shortcuts = store.shortcuts
+        }
+        // Written in the previous language.
+        transferSummary = nil
+        onLanguageChange?()
+    }
+
+    func dismissSettingsError() {
+        settingsError = nil
+    }
+
+    func refreshLoginItemStatus() {
+        let status = SMAppService.mainApp.status
+        launchesAtLogin = status == .enabled
+        loginItemNeedsApproval = status == .requiresApproval
+    }
+
+    func save(
+        name: String,
+        action: ShortcutAction,
+        hotKey: ShortcutHotKey
+    ) throws {
+        guard let store else { throw ShortcutError.shortcutNotFound }
+        guard !quickSearchIsActive || hotKey != quickSearchHotKey else { throw ShortcutError.duplicateHotKey }
+        if let existing = editor?.existing {
+            try store.update(
+                ShortcutDefinition(id: existing.id, name: name, action: action, hotKey: hotKey)
+            )
+        } else {
+            try store.create(name: name, action: action, hotKey: hotKey)
+        }
+        shortcuts = store.shortcuts
+        refreshHotKeys()
+    }
+
+    func beginEditing(_ shortcut: ShortcutDefinition? = nil) {
+        let editor = ShortcutEditorModel(existing: shortcut)
+        editor.onRecordingChange = { [weak self] in self?.pauseHotKeys($0) }
+        self.editor = editor
+        isEditorPresented = true
+    }
+
+    func requestDelete(_ shortcut: ShortcutDefinition) {
+        shortcutToDelete = shortcut
+    }
+
+    func deletePendingShortcut() {
+        guard let shortcutToDelete else { return }
+        delete(shortcutToDelete)
+        self.shortcutToDelete = nil
+    }
+
+    func delete(_ shortcut: ShortcutDefinition) {
+        guard let store else { return }
+        do {
+            try store.delete(id: shortcut.id)
+            shortcuts = store.shortcuts
+            updateHotKeyError(hotKeys.unregister(shortcutID: shortcut.id))
+            activateQuickSearch()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func finishEditing() {
+        editor?.stopRecording()
+        editor = nil
+        isEditorPresented = false
+    }
+
+    func saveEditor() {
+        guard let editor else { return }
+        do {
+            try save(
+                name: editor.savedName,
+                action: editor.action,
+                hotKey: editor.hotKey
+            )
+            finishEditing()
+        } catch {
+            editor.errorMessage = error.localizedDescription
+        }
+    }
+
+    func run(_ shortcut: ShortcutDefinition) throws {
+        if case .convertFile = shortcut.action {
+            conversionOverlay.chooseFileAndPresent()
+            return
+        }
+        if case .searchWeb = shortcut.action {
+            // Apps installed since the last search appear as soon as they are found.
+            applicationCatalog.refresh()
+            webSearch.toggle { [weak self] url in
+                guard !NSWorkspace.shared.open(url) else { return }
+                self?.errorMessage = url.isFileURL
+                    ? tr("Non riesco ad aprire «\(url.deletingPathExtension().lastPathComponent)».")
+                    : tr("Non riesco ad aprire il browser per la ricerca.")
+                self?.onLaunchFailure?()
+            }
+            return
+        }
+        if case .runTerminalCommand(let command) = shortcut.action {
+            terminalCapsule.prompt(initialCommand: command) { [weak self] request in
+                Task { [weak self] in
+                    do {
+                        let result = try await Task.detached(priority: .userInitiated) {
+                            try TerminalCommandRunner().run(
+                                request.command,
+                                in: request.workingDirectory,
+                                interruption: request.interruption
+                            )
+                        }.value
+                        self?.terminalCapsule.show(result)
+                    } catch {
+                        self?.terminalCapsule.showFailure(error.localizedDescription)
+                    }
+                }
+            }
+            return
+        }
+        try runner.run(shortcut.action)
+    }
+
+    func dismissError() {
+        errorMessage = nil
+    }
+
+    func importShortcuts() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importShortcuts(from: url)
+    }
+
+    func importShortcuts(from url: URL) {
+        guard let store else { return }
+        transferSummary = nil
+        do {
+            let data = try Data(contentsOf: url)
+            let imported = try JSONDecoder().decode([ShortcutDefinition].self, from: data)
+            guard TerminalCommandImportConfirmation.confirm(imported) else { return }
+            try store.importShortcuts(from: data)
+            updateFixedNames(in: store)
+            shortcuts = store.shortcuts
+            transferSummary = imported.count == 1
+                ? tr("1 shortcut importata.")
+                : tr("\(imported.count) shortcut importate.")
+            let failedNames = hotKeys.register(shortcuts)
+            activateQuickSearch()
+            if !failedNames.isEmpty {
+                settingsError = SettingsError(
+                    title: tr("Alcune hotkey non sono attive"),
+                    message: hotKeyErrorMessage(failedNames)
+                )
+            }
+        } catch {
+            settingsError = SettingsError(
+                title: tr("Importazione non riuscita"),
+                message: error is DecodingError
+                    ? tr("Il file non contiene shortcut valide.")
+                    : error.localizedDescription
+            )
+        }
+    }
+
+    func exportShortcuts() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "shortcuts.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        exportShortcuts(to: url)
+    }
+
+    func exportShortcuts(to url: URL) {
+        guard let store else { return }
+        transferSummary = nil
+        do {
+            try store.exportData().write(to: url, options: .atomic)
+            transferSummary = tr("Shortcut esportate in \(url.lastPathComponent).")
+        } catch {
+            settingsError = SettingsError(
+                title: tr("Esportazione non riuscita"),
+                message: error.localizedDescription
+            )
+        }
+    }
+
+    func refreshHotKeys() {
+        guard let store else { return }
+        updateHotKeyError(hotKeys.register(store.shortcuts))
+        activateQuickSearch()
+    }
+
+    func openQuickSearch() {
+        quickSearch.toggle(shortcuts: shortcuts) { [weak self] id in self?.launch(id: id) }
+    }
+
+    /// Runs a shortcut chosen in the menu bar or in the quick search.
+    func launch(id: UUID) {
+        errorMessage = nil
+        run(id: id)
+        if errorMessage != nil { onLaunchFailure?() }
+    }
+
+    func recordQuickSearchHotKey() {
+        guard !quickSearchRecorder.isRecording else {
+            quickSearchRecorder.cancel()
+            return
+        }
+        quickSearchRecorder.start(onListening: { [weak self] in self?.pauseHotKeys($0) }) { [weak self] hotKey in
+            if let hotKey { self?.setQuickSearchHotKey(hotKey) }
+        }
+    }
+
+    private func setQuickSearchHotKey(_ hotKey: ShortcutHotKey) {
+        if let owner = shortcuts.first(where: { $0.hotKey == hotKey }) {
+            settingsError = SettingsError(
+                title: tr("Hotkey già assegnata"),
+                message: tr("\(hotKey.displayText) avvia già «\(owner.name)». Scegli un’altra combinazione.")
+            )
+            return
+        }
+        quickSearchHotKey = hotKey
+        QuickSearchPreference.save(hotKey, to: .standard)
+    }
+
+    /// While a hotkey is being chosen, the existing ones must reach the recorder instead of running.
+    private func pauseHotKeys(_ paused: Bool) {
+        hotKeys.register(paused ? [] : shortcuts)
+        if !paused { activateQuickSearch() }
+    }
+
+    private func activateQuickSearch() {
+        quickSearchIsActive = hotKeys.registerQuickSearch(quickSearchHotKey)
+    }
+
+    private func updateHotKeyError(_ failedNames: [String]) {
+        errorMessage = failedNames.isEmpty ? nil : hotKeyErrorMessage(failedNames)
+    }
+
+    private func hotKeyErrorMessage(_ failedNames: [String]) -> String {
+        tr("macOS non ha potuto registrare queste hotkey: \(failedNames.joined(separator: ", ")). Prova una combinazione diversa.")
+    }
+
+    private func run(id: UUID) {
+        guard let shortcut = shortcuts.first(where: { $0.id == id }) else { return }
+        do {
+            try run(shortcut)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}

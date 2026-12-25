@@ -1,0 +1,370 @@
+import Foundation
+import Observation
+
+public struct ShortcutModifiers: OptionSet, Codable, Hashable, Sendable {
+    public let rawValue: UInt8
+
+    public init(rawValue: UInt8) {
+        self.rawValue = rawValue
+    }
+
+    public static let command = ShortcutModifiers(rawValue: 1)
+    public static let option = ShortcutModifiers(rawValue: 2)
+    public static let control = ShortcutModifiers(rawValue: 4)
+    public static let shift = ShortcutModifiers(rawValue: 8)
+
+    public var symbols: [String] {
+        var symbols: [String] = []
+        if contains(.command) { symbols.append("⌘") }
+        if contains(.option) { symbols.append("⌥") }
+        if contains(.control) { symbols.append("⌃") }
+        if contains(.shift) { symbols.append("⇧") }
+        return symbols
+    }
+}
+
+public struct ShortcutHotKey: Codable, Equatable, Hashable, Sendable {
+    public let keyCode: UInt16
+    public let modifiers: ShortcutModifiers
+    public let keyLabel: String
+
+    public init(keyCode: UInt16, modifiers: ShortcutModifiers, keyLabel: String = "") {
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+        self.keyLabel = keyLabel
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.keyCode == rhs.keyCode && lhs.modifiers == rhs.modifiers
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(keyCode)
+        hasher.combine(modifiers)
+    }
+
+    public var displayText: String {
+        (modifiers.symbols + [keyText]).joined(separator: " ")
+    }
+
+    /// Special keys are recorded as invisible characters, so their symbol comes from the physical key.
+    private var keyText: String {
+        if keyCode == 49 { return tr("Spazio") }
+        if let symbol = Self.specialKeySymbols[keyCode] { return symbol }
+        let isVisible = keyLabel.unicodeScalars.contains {
+            !$0.properties.isWhitespace
+                && ![.control, .privateUse, .unassigned].contains($0.properties.generalCategory)
+        }
+        return isVisible ? keyLabel : tr("Tasto \(Int(keyCode))")
+    }
+
+    private static let specialKeySymbols: [UInt16: String] = [
+        36: "↩", 76: "⌤", 48: "⇥", 51: "⌫", 117: "⌦", 53: "⎋",
+        123: "←", 124: "→", 125: "↓", 126: "↑",
+        115: "↖", 119: "↘", 116: "⇞", 121: "⇟",
+        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7",
+        100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12", 105: "F13",
+        107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20"
+    ]
+}
+
+public enum ShortcutAction: Codable, Equatable, Sendable {
+    case openApplication(path: String)
+    case openWebsite(url: String)
+    case openItem(path: String)
+    case openDefaultBrowser
+    case searchWeb
+    case convertFile
+    case runTerminalCommand(command: String)
+
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case value
+    }
+
+    private enum ActionType: String, Codable {
+        case openApplication
+        case openWebsite
+        case openItem
+        case openDefaultBrowser
+        case searchWeb
+        case convertFile
+        case runTerminalCommand
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(ActionType.self, forKey: .type) {
+        case .openApplication:
+            self = .openApplication(path: try container.decode(String.self, forKey: .value))
+        case .openWebsite:
+            self = .openWebsite(url: try container.decode(String.self, forKey: .value))
+        case .openItem:
+            self = .openItem(path: try container.decode(String.self, forKey: .value))
+        case .openDefaultBrowser:
+            self = .openDefaultBrowser
+        case .searchWeb:
+            self = .searchWeb
+        case .convertFile:
+            self = .convertFile
+        case .runTerminalCommand:
+            self = .runTerminalCommand(command: try container.decode(String.self, forKey: .value))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .openApplication(let path):
+            try container.encode(ActionType.openApplication, forKey: .type)
+            try container.encode(path, forKey: .value)
+        case .openWebsite(let url):
+            try container.encode(ActionType.openWebsite, forKey: .type)
+            try container.encode(url, forKey: .value)
+        case .openItem(let path):
+            try container.encode(ActionType.openItem, forKey: .type)
+            try container.encode(path, forKey: .value)
+        case .openDefaultBrowser:
+            try container.encode(ActionType.openDefaultBrowser, forKey: .type)
+        case .searchWeb:
+            try container.encode(ActionType.searchWeb, forKey: .type)
+        case .convertFile:
+            try container.encode(ActionType.convertFile, forKey: .type)
+        case .runTerminalCommand(let command):
+            try container.encode(ActionType.runTerminalCommand, forKey: .type)
+            try container.encode(command, forKey: .value)
+        }
+    }
+
+    fileprivate func urlToOpen() throws -> URL {
+        switch self {
+        case .openApplication(let path):
+            let url = URL(fileURLWithPath: path)
+            guard path.hasPrefix("/"),
+                  Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL" else {
+                throw ShortcutError.invalidAction
+            }
+            return url
+        case .openWebsite(let value):
+            let parsed = URLComponents(string: value)
+            let components = parsed?.scheme == nil
+                ? URLComponents(string: "https://\(value)")
+                : parsed
+            guard let components,
+                  let scheme = components.scheme?.lowercased(),
+                  ["http", "https"].contains(scheme),
+                  let host = components.host,
+                  !host.isEmpty,
+                  let url = components.url else {
+                throw ShortcutError.invalidAction
+            }
+            return url
+        case .openItem(let path):
+            guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else {
+                throw ShortcutError.invalidAction
+            }
+            return URL(fileURLWithPath: path)
+        case .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand:
+            throw ShortcutError.invalidAction
+        }
+    }
+}
+
+public struct ShortcutDefinition: Identifiable, Codable, Equatable, Sendable {
+    public let id: UUID
+    public var name: String
+    public var action: ShortcutAction
+    public var hotKey: ShortcutHotKey
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        action: ShortcutAction,
+        hotKey: ShortcutHotKey
+    ) {
+        self.id = id
+        self.name = name
+        self.action = action
+        self.hotKey = hotKey
+    }
+
+    public func matches(searchTerm: String) -> Bool {
+        let query = searchTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        guard !name.localizedCaseInsensitiveContains(query) else { return true }
+
+        switch action {
+        case .openApplication(let path):
+            return path.localizedCaseInsensitiveContains(query)
+        case .openWebsite(let url):
+            return url.localizedCaseInsensitiveContains(query)
+        case .openItem(let path):
+            return path.localizedCaseInsensitiveContains(query)
+        case .runTerminalCommand(let command):
+            return command.localizedCaseInsensitiveContains(query)
+        case .openDefaultBrowser, .searchWeb, .convertFile:
+            return false
+        }
+    }
+}
+
+public enum ShortcutError: LocalizedError {
+    case emptyName
+    case invalidAction
+    case invalidHotKey
+    case duplicateHotKey
+    case duplicateShortcutID
+    case shortcutNotFound
+    case couldNotOpen
+
+    public var errorDescription: String? {
+        switch self {
+        case .emptyName: tr("Inserisci un nome per la shortcut.")
+        case .invalidAction: tr("L'azione o il contenuto inserito non è valido.")
+        case .invalidHotKey: tr("La hotkey deve includere un tasto modificatore.")
+        case .duplicateHotKey: tr("Questa hotkey è già assegnata.")
+        case .duplicateShortcutID: tr("Il file contiene shortcut duplicate o già presenti.")
+        case .shortcutNotFound: tr("La shortcut non esiste più.")
+        case .couldNotOpen: tr("macOS non è riuscito ad aprire l'elemento.")
+        }
+    }
+}
+
+@Observable
+public final class ShortcutStore {
+    public private(set) var shortcuts: [ShortcutDefinition]
+    private let fileURL: URL
+
+    public init(fileURL: URL) throws {
+        self.fileURL = fileURL
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            let data = try Data(contentsOf: fileURL)
+            shortcuts = try JSONDecoder().decode([ShortcutDefinition].self, from: data)
+        } else {
+            shortcuts = []
+        }
+    }
+
+    @discardableResult
+    public func create(
+        name: String,
+        action: ShortcutAction,
+        hotKey: ShortcutHotKey
+    ) throws -> ShortcutDefinition {
+        let shortcut = ShortcutDefinition(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            action: action,
+            hotKey: hotKey
+        )
+        try validate(shortcut)
+        try validateUniqueHotKey(hotKey)
+        try save(shortcuts + [shortcut])
+        return shortcut
+    }
+
+    public func update(_ shortcut: ShortcutDefinition) throws {
+        guard let index = shortcuts.firstIndex(where: { $0.id == shortcut.id }) else {
+            throw ShortcutError.shortcutNotFound
+        }
+        var edited = shortcut
+        edited.name = edited.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        try validate(edited)
+        try validateUniqueHotKey(edited.hotKey, excluding: edited.id)
+
+        var updated = shortcuts
+        updated[index] = edited
+        try save(updated)
+    }
+
+    public func delete(id: UUID) throws {
+        guard let index = shortcuts.firstIndex(where: { $0.id == id }) else {
+            throw ShortcutError.shortcutNotFound
+        }
+        var updated = shortcuts
+        updated.remove(at: index)
+        try save(updated)
+    }
+
+    public func exportData() throws -> Data {
+        try JSONEncoder().encode(shortcuts)
+    }
+
+    public func importShortcuts(from data: Data) throws {
+        let imported = try JSONDecoder().decode([ShortcutDefinition].self, from: data)
+        var ids = Set(shortcuts.map(\.id))
+        var hotKeys = Set(shortcuts.map(\.hotKey))
+        for shortcut in imported {
+            guard ids.insert(shortcut.id).inserted else {
+                throw ShortcutError.duplicateShortcutID
+            }
+            guard hotKeys.insert(shortcut.hotKey).inserted else {
+                throw ShortcutError.duplicateHotKey
+            }
+            try validate(shortcut, allowingStaleLocalPaths: true)
+        }
+        try save(shortcuts + imported)
+    }
+
+    private func validate(
+        _ shortcut: ShortcutDefinition,
+        allowingStaleLocalPaths: Bool = false
+    ) throws {
+        guard !shortcut.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ShortcutError.emptyName
+        }
+        guard !shortcut.hotKey.modifiers.isEmpty,
+              shortcut.hotKey.modifiers.rawValue & 0xF0 == 0 else {
+            throw ShortcutError.invalidHotKey
+        }
+        switch shortcut.action {
+        case .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand:
+            return
+        case .openApplication(let path) where allowingStaleLocalPaths,
+             .openItem(let path) where allowingStaleLocalPaths:
+            guard path.hasPrefix("/") else { throw ShortcutError.invalidAction }
+        default:
+            _ = try shortcut.action.urlToOpen()
+        }
+    }
+
+    private func validateUniqueHotKey(_ hotKey: ShortcutHotKey, excluding id: UUID? = nil) throws {
+        guard !shortcuts.contains(where: {
+            $0.id != id && $0.hotKey == hotKey
+        }) else {
+            throw ShortcutError.duplicateHotKey
+        }
+    }
+
+    private func save(_ updated: [ShortcutDefinition]) throws {
+        let directory = fileURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(updated)
+        try data.write(to: fileURL, options: .atomic)
+        shortcuts = updated
+    }
+}
+
+public struct ShortcutRunner {
+    private let openURL: (URL) -> Bool
+    private let openDefaultBrowser: () -> Bool
+
+    public init(
+        openURL: @escaping (URL) -> Bool,
+        openDefaultBrowser: @escaping () -> Bool = { false }
+    ) {
+        self.openURL = openURL
+        self.openDefaultBrowser = openDefaultBrowser
+    }
+
+    public func run(_ action: ShortcutAction) throws {
+        if case .openDefaultBrowser = action {
+            guard openDefaultBrowser() else {
+                throw ShortcutError.couldNotOpen
+            }
+            return
+        }
+        guard openURL(try action.urlToOpen()) else {
+            throw ShortcutError.couldNotOpen
+        }
+    }
+}
