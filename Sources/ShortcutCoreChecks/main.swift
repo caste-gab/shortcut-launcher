@@ -812,3 +812,72 @@ check(
         && unchangedAfterIncomingConflict,
     "incoming hotkey conflict changes neither memory nor disk"
 )
+
+// Several things opened together.
+let workActions: [ShortcutAction] = [
+    .openApplication(path: applicationURL.path), .openWebsite(url: "https://example.com/mail"), .openItem(path: localFolderURL.path)
+]
+let workAction = ShortcutAction.openTogether(workActions)
+let encodedWork = try JSONEncoder().encode(workAction)
+let decodedWork = try JSONDecoder().decode(ShortcutAction.self, from: encodedWork)
+check(
+    decodedWork == workAction
+        && String(decoding: encodedWork, as: UTF8.self).contains("\"type\":\"openTogether\""),
+    "a group of things is saved with what it opens, in order"
+)
+let workStoreURL = directory.appendingPathComponent("together.json")
+let workStore = try ShortcutStore(fileURL: workStoreURL)
+let workShortcut = try workStore.create(name: "Lavoro", action: workAction, hotKey: firstHotKey)
+let reopenedWorkStore = try ShortcutStore(fileURL: workStoreURL)
+check(reopenedWorkStore.shortcuts == [workShortcut], "the group is still there after reopening the app")
+check(
+    workShortcut.matches(searchTerm: "archive") && workShortcut.matches(searchTerm: "example.com") && !workShortcut.matches(searchTerm: "missing"),
+    "a group is found by any of its things"
+)
+check(
+    workActions.map(\.targetName) == ["Test", "example.com", "Archive"] && ShortcutAction.convertFile.targetName == nil
+        && ShortcutAction.openWebsite(url: "www.example.com/a").targetName == "example.com",
+    "each thing has a short name"
+)
+
+@MainActor func refusal(_ actions: [ShortcutAction]) -> ShortcutError? {
+    do { _ = try workStore.create(name: "Prova", action: .openTogether(actions), hotKey: ShortcutHotKey(keyCode: 99, modifiers: .command)) } catch { return error as? ShortcutError }
+    return nil
+}
+check(refusal([]) == .invalidAction, "an empty group cannot be saved")
+check(
+    [ShortcutAction.runTerminalCommand(command: "ls"), .convertFile, .searchWeb, .openDefaultBrowser, .openTogether(workActions)]
+        .allSatisfy { refusal([workActions[0], $0]) == .invalidAction },
+    "a group only holds apps, sites, and files: never a command"
+)
+check(
+    refusal([workActions[1], .openItem(path: "/tmp/\(UUID().uuidString)/Relazione.pdf")]) == .missing(["Relazione.pdf"]),
+    "what is not there any more is named"
+)
+expectError({
+    try workStore.importShortcuts(from: JSONEncoder().encode([ShortcutDefinition(
+        name: "Nascosto", action: .openTogether([.runTerminalCommand(command: "ls")]), hotKey: ShortcutHotKey(keyCode: 98, modifiers: .command)
+    )]))
+}, "an import cannot hide a command in a group")
+try workStore.importShortcuts(from: JSONEncoder().encode([ShortcutDefinition(
+    name: "Altro Mac", action: .openTogether([.openApplication(path: "/Applications/Assente.app")]), hotKey: ShortcutHotKey(keyCode: 97, modifiers: .command)
+)]))
+check(workStore.shortcuts.count == 2, "a group made on another Mac can be imported")
+
+nonisolated(unsafe) var openedTogether: [URL] = []
+try ShortcutRunner(openURL: { openedTogether.append($0); return true }).run(workAction)
+check(
+    openedTogether.map(\.lastPathComponent) == ["Test.app", "mail", "Archive"],
+    "running a group opens everything in order"
+)
+openedTogether = []
+do {
+    try ShortcutRunner(openURL: { openedTogether.append($0); return $0.lastPathComponent != "mail" })
+        .run(.openTogether([.openItem(path: "/tmp/\(UUID().uuidString)/Relazione.pdf")] + workActions))
+    fatalError("FAIL: a group that opens in part is reported")
+} catch {
+    check(
+        openedTogether.count == 3 && error as? ShortcutError == .notOpened(["Relazione.pdf", "example.com"]),
+        "one missing thing does not stop the others, and the message names what did not open"
+    )
+}

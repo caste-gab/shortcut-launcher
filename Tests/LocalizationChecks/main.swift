@@ -90,6 +90,8 @@ let untranslated: Set<String> = [
     "CFBundleShortVersionString", "LSMinimumSystemVersion", "ShortcutLauncher", "User-Agent",
     "while /bin/kill -0 ", " 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open ",
     "Library", "Library/Mobile Documents/com~apple~CloudDocs", "iCloud Drive", "Pods", "DerivedData", "Shortcut Launcher", "ShortcutLauncherV2", "OK", "English", "Italiano", "Español",
+    // The first keywords of the search, the size of an image, and what stands for the arrow in "10 km → mi".
+    "YouTube", "Wikipedia", "Google Maps", "\u{FFFC} px", " in ",
     "Google", "DuckDuckGo", "Bing", "Ecosia", "Brave Search", "Qwant",
     "Cerca online", "Cerca app e web", "Search apps and web", "Buscar apps y web", "AppleLanguages", "APPL", "Contents/Resources", "InfoPlist.loctable",
     "CFBundleDisplayName", "CFBundleName", "CFBundlePackageType",
@@ -123,9 +125,10 @@ func checkTranslations(root: URL) throws {
     let sources = root.appendingPathComponent("Sources")
     let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
         .compactMap { $0 as? URL }
-        // The commands sent to the shell and to the Finder are not read by the user.
+        // The commands sent to the shell and to the Finder, and the names of the units in the three languages,
+        // are not read by the user.
         .filter { $0.pathExtension == "swift" && !$0.path.contains("Checks/")
-            && !["TerminalCommandRunner.swift", "FinderSelectedFile.swift"].contains($0.lastPathComponent) }
+            && !["TerminalCommandRunner.swift", "FinderSelectedFile.swift", "UnitNames.swift"].contains($0.lastPathComponent) }
     check(files.count > 20, "the source code is found")
     let texts = try files.flatMap {
         literals(in: try String(contentsOf: $0, encoding: .utf8), file: $0.lastPathComponent)
@@ -158,7 +161,7 @@ func checkTranslations(root: URL) throws {
             "\(language): every value of a text appears in its translation"
         )
     }
-    let sameInItalian: Set<String> = ["App", "Hotkey", "Hotkey %@"]
+    let sameInItalian: Set<String> = ["App", "File", "Hotkey", "Hotkey %@"]
     for language in ["en", "es"] {
         checkEmpty(
             tables[language]!.filter { $0.key == $0.value && !sameInItalian.contains($0.key) }.map(\.key).sorted(),

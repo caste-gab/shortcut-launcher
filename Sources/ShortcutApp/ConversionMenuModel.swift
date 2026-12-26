@@ -5,19 +5,37 @@ import ShortcutCore
 import QuickLookThumbnailing
 import ShortcutConversion
 
+/// One of the choices around the files.
+enum ConversionMenuItem: Hashable, Identifiable {
+    case format(ConversionTarget)
+    /// Opens the choice of the size, and goes back from it.
+    case sizes, back
+    case size(Int)
+    /// One document with every image.
+    case pdf
+
+    var id: Self { self }
+}
+
 @MainActor
 final class CircleMenuHoverState: ObservableObject {
-    @Published var target: ConversionTarget?
+    @Published var item: ConversionMenuItem?
 }
 
 @MainActor
 final class ConversionMenuModel: ObservableObject {
+    /// The pixels of the longest side, from a large screen to a small preview.
+    private static let sizes = [2048, 1280, 640, 320, 160]
+
     let sourceURLs: [URL]
     var sourceURL: URL { sourceURLs[0] }
     let hoverState = CircleMenuHoverState()
 
     @Published private(set) var destinations: [ConversionTarget] = []
-    @Published private(set) var activeTarget: ConversionTarget?
+    /// The longest side of the largest image, or nil when the files are not all images.
+    @Published private(set) var longestSide: Int?
+    @Published private(set) var isChoosingSize = false
+    @Published private(set) var activeItem: ConversionMenuItem?
     @Published private(set) var progress: ConversionProgress?
     @Published private(set) var isLoading = true
     @Published private(set) var isPresented = false
@@ -61,8 +79,12 @@ final class ConversionMenuModel: ObservableObject {
             destinations = (commonDestinations ?? []).sorted {
                 $0.fileExtension < $1.fileExtension
             }
+            let sides = await Task.detached(priority: .userInitiated) {
+                sourceURLs.compactMap(ImageTools.longestSide)
+            }.value
+            if sides.count == sourceURLs.count { longestSide = sides.max() }
             isLoading = false
-            if destinations.isEmpty {
+            if items.isEmpty {
                 sourceUnavailable = sourceURLs.contains { !service.isSourceAvailable($0) }
                 if sourceUnavailable {
                     errorMessage = FileConversionError.sourceUnavailable.localizedDescription
@@ -79,23 +101,62 @@ final class ConversionMenuModel: ObservableObject {
         isPresented = value
     }
 
+    /// The images have more choices than the other files: they can become smaller, or pages of one PDF.
+    var items: [ConversionMenuItem] {
+        if isChoosingSize { return sizes.map(ConversionMenuItem.size) + [.back] }
+        var items = destinations.map(ConversionMenuItem.format)
+        guard longestSide != nil else { return items }
+        if !sizes.isEmpty { items.append(.sizes) }
+        return items + [.pdf]
+    }
+
+    /// The three largest sizes that make at least one image smaller.
+    private var sizes: [Int] { Array(Self.sizes.filter { $0 < longestSide ?? 0 }.prefix(3)) }
+
     func choose(_ target: ConversionTarget) {
-        guard !isLoading, !isConverting, destinations.contains(target) else { return }
-        activeTarget = target
-        progress = .indeterminate
+        choose(.format(target))
+    }
+
+    func choose(_ item: ConversionMenuItem) {
+        guard !isLoading, !isConverting, items.contains(item) else { return }
+        let service = self.service
+        switch item {
+        case .sizes, .back:
+            isChoosingSize = item == .sizes
+            hoverState.item = nil
+            forgetResults()
+        case .format(let target):
+            run(item, on: sourceURLs.map { [$0] }) { try await service.convert($0[0], to: target, progress: $1) }
+        case .size(let side):
+            run(item, on: sourceURLs.map { [$0] }) { urls, _ in try await ImageTools.shrink(urls[0], longestSide: side) }
+        case .pdf:
+            run(item, on: [sourceURLs]) { try await ImageTools.makePDF(from: $0, progress: $1) }
+        }
+    }
+
+    private func forgetResults() {
         resultURLs = []
         processedCount = 0
         failureMessages = []
         batchSummary = nil
         currentFileIndex = nil
         errorMessage = nil
+    }
+
+    /// Makes one new file from each group of sources.
+    private func run(
+        _ item: ConversionMenuItem,
+        on groups: [[URL]],
+        operation: @escaping @Sendable ([URL], @escaping @Sendable (ConversionProgress) -> Void) async throws -> URL
+    ) {
+        activeItem = item
+        progress = .indeterminate
+        forgetResults()
         isConverting = true
-        let service = self.service
-        let sourceURLs = self.sourceURLs
 
         conversionTask = Task { [weak self] in
             var cancelled = false
-            for (index, sourceURL) in sourceURLs.enumerated() {
+            for (index, group) in groups.enumerated() {
                 guard !Task.isCancelled else {
                     cancelled = true
                     break
@@ -104,12 +165,12 @@ final class ConversionMenuModel: ObservableObject {
                 currentFileIndex = index + 1
                 progress = .indeterminate
                 do {
-                    let result = try await service.convert(sourceURL, to: target) { [weak self] value in
+                    let result = try await operation(group) { [weak self] value in
                         Task { @MainActor [weak self] in
                             guard let self, isConverting, currentFileIndex == index + 1 else { return }
                             if case .fraction(let fraction) = value {
                                 let overall = (Double(index) + min(max(fraction, 0), 1))
-                                    / Double(sourceURLs.count)
+                                    / Double(groups.count)
                                 progress = .fraction(overall)
                             } else {
                                 progress = .indeterminate
@@ -122,7 +183,8 @@ final class ConversionMenuModel: ObservableObject {
                     cancelled = true
                     break
                 } catch {
-                    failureMessages.append("\(sourceURL.lastPathComponent): \(error.localizedDescription)")
+                    let name = group.count == 1 ? "\(group[0].lastPathComponent): " : ""
+                    failureMessages.append(name + error.localizedDescription)
                     processedCount += 1
                 }
             }
@@ -132,21 +194,26 @@ final class ConversionMenuModel: ObservableObject {
             conversionTask = nil
             if cancelled {
                 progress = nil
-                activeTarget = nil
-                batchSummary = tr("Conversione annullata dopo \(processedCount) di \(sourceURLs.count) file.")
+                activeItem = nil
+                batchSummary = item == .pdf
+                    ? tr("Conversione annullata.")
+                    : tr("Conversione annullata dopo \(processedCount) di \(groups.count) file.")
             } else {
                 progress = resultURLs.isEmpty ? nil : .fraction(1)
-                batchSummary = failureMessages.isEmpty
-                    ? tr("Convertiti \(resultURLs.count) di \(sourceURLs.count) file.")
-                    : resultURLs.isEmpty
-                        ? tr("Convertiti 0 di \(sourceURLs.count) file.")
-                        : tr("Convertiti \(resultURLs.count) di \(sourceURLs.count) file; \(failureMessages.count) non riusciti.")
+                batchSummary = item == .pdf ? nil : summary(of: groups.count)
                 errorMessage = resultURLs.isEmpty ? failureMessages.first : nil
                 if !resultURLs.isEmpty {
                     onConversionSucceeded?()
                 }
             }
         }
+    }
+
+    private func summary(of count: Int) -> String {
+        if failureMessages.isEmpty { return tr("Convertiti \(resultURLs.count) di \(count) file.") }
+        return resultURLs.isEmpty
+            ? tr("Convertiti 0 di \(count) file.")
+            : tr("Convertiti \(resultURLs.count) di \(count) file; \(failureMessages.count) non riusciti.")
     }
 
     func cancel() {

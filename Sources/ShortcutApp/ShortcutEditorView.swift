@@ -8,6 +8,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
     case application
     case website
     case fileOrFolder
+    case together
     case browser
     case webSearch
     case convertFile
@@ -19,6 +20,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         case .application: tr("Apri un’app")
         case .website: tr("Apri un sito web")
         case .fileOrFolder: tr("Apri file/cartella")
+        case .together: tr("Apri più cose")
         case .browser: tr("Apri browser")
         case .webSearch: tr("Ricerca magica")
         case .convertFile: tr("Converti file")
@@ -30,6 +32,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         case .application: "macwindow"
         case .website: "link"
         case .fileOrFolder: "folder"
+        case .together: "square.grid.2x2.fill"
         case .browser: "globe"
         case .webSearch: "magnifyingglass"
         case .convertFile: "arrow.triangle.2.circlepath"
@@ -40,7 +43,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
     /// Whether the user picks what to open. The other actions always do the same thing.
     var needsTarget: Bool {
         switch self {
-        case .application, .website, .fileOrFolder: true
+        case .application, .website, .fileOrFolder, .together: true
         case .browser, .webSearch, .convertFile, .terminalCommand: false
         }
     }
@@ -48,7 +51,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
     /// The fixed names this action may have been saved with, in every language.
     var savedNames: Set<String> {
         switch self {
-        case .application, .website, .fileOrFolder: []
+        case .application, .website, .fileOrFolder, .together: []
         case .browser: everyTranslation(of: "Apri browser")
         case .webSearch: everyTranslation(of: "Ricerca magica").union(Self.formerSearchNames)
         case .convertFile: everyTranslation(of: "Converti file")
@@ -64,6 +67,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         case .openApplication: self = .application
         case .openWebsite: self = .website
         case .openItem: self = .fileOrFolder
+        case .openTogether: self = .together
         case .openDefaultBrowser: self = .browser
         case .searchWeb: self = .webSearch
         case .convertFile: self = .convertFile
@@ -83,6 +87,36 @@ func updateFixedNames(in store: ShortcutStore) {
     }
 }
 
+/// One of the things a shortcut opens together.
+struct EditorItem: Identifiable, Equatable {
+    let id = UUID()
+    let choice: ShortcutActionChoice
+    var target: String
+
+    init(choice: ShortcutActionChoice, target: String = "") {
+        self.choice = choice
+        self.target = target
+    }
+
+    init(_ action: ShortcutAction) {
+        choice = ShortcutActionChoice(action)
+        target = switch action {
+        case .openApplication(let target), .openWebsite(let target), .openItem(let target): target
+        default: ""
+        }
+    }
+
+    var action: ShortcutAction {
+        switch choice {
+        case .application: .openApplication(path: target)
+        case .website: .openWebsite(url: target.trimmingCharacters(in: .whitespacesAndNewlines))
+        default: .openItem(path: target)
+        }
+    }
+
+    var title: String { action.targetName ?? target }
+}
+
 @MainActor
 final class ShortcutEditorModel: ObservableObject {
     let existing: ShortcutDefinition?
@@ -90,6 +124,8 @@ final class ShortcutEditorModel: ObservableObject {
     @Published var name: String
     @Published var actionChoice: ShortcutActionChoice
     @Published var target: String
+    /// What the shortcut opens when it opens several things.
+    @Published var items: [EditorItem] = []
     @Published var hotKey: ShortcutHotKey
     @Published var isRecording = false
     @Published var errorMessage: String?
@@ -106,6 +142,8 @@ final class ShortcutEditorModel: ObservableObject {
             .openWebsite(url: target.trimmingCharacters(in: .whitespacesAndNewlines))
         case .fileOrFolder:
             .openItem(path: target)
+        case .together:
+            .openTogether(items.map(\.action))
         case .browser:
             .openDefaultBrowser
         case .webSearch:
@@ -119,8 +157,12 @@ final class ShortcutEditorModel: ObservableObject {
 
     var canSave: Bool {
         hasFixedName
-            || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && hasTarget
+    }
+
+    private var hasTarget: Bool {
+        let targets = actionChoice == .together ? items.map(\.target) : [target]
+        return !targets.isEmpty && targets.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     /// An action without anything to choose takes its own name, which the user cannot change.
@@ -147,6 +189,10 @@ final class ShortcutEditorModel: ObservableObject {
         case .openItem(let path):
             actionChoice = .fileOrFolder
             target = path
+        case .openTogether(let actions):
+            actionChoice = .together
+            target = ""
+            items = actions.map(EditorItem.init)
         case .openDefaultBrowser:
             actionChoice = .browser
             target = ""
@@ -199,6 +245,32 @@ final class ShortcutEditorModel: ObservableObject {
                 }
             }
         }
+    }
+
+    func chooseItems(_ choice: ShortcutActionChoice) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [choice == .application ? .applicationBundle : .item]
+        panel.canChooseDirectories = choice != .application
+        panel.allowsMultipleSelection = true
+        panel.begin { [weak self] response in
+            guard response == .OK else { return }
+            let urls = panel.urls
+            Task { @MainActor [weak self] in self?.add(urls, as: choice) }
+        }
+    }
+
+    func add(_ urls: [URL], as choice: ShortcutActionChoice) {
+        for url in urls where !items.contains(where: { $0.choice == choice && $0.target == url.path }) {
+            items.append(EditorItem(choice: choice, target: url.path))
+        }
+    }
+
+    func addSite() {
+        items.append(EditorItem(choice: .website))
+    }
+
+    func remove(_ item: EditorItem) {
+        items.removeAll { $0.id == item.id }
     }
 
     /// Starts waiting for a new hotkey, or stops when it is already waiting.
@@ -345,12 +417,14 @@ struct ShortcutEditorView: View {
             CapsuleField(label: tr("Indirizzo web"), text: $editor.target)
         case .fileOrFolder:
             CapsuleField(label: tr("File o cartella"), text: $editor.target, choose: editor.chooseFileOrFolder)
+        case .together:
+            EditorItemList(editor: editor)
         case .convertFile:
             actionHint(tr("Sceglierai il file da convertire quando attivi la shortcut."))
         case .terminalCommand:
             actionHint(tr("La capsula ti chiederà il comando quando attivi la shortcut."))
         case .webSearch:
-            actionHint(tr("App, web, calcoli e, con !, i file. Si regola nelle Impostazioni."))
+            actionHint(tr("App, shortcut, siti, calcoli e, con !, i file. Si regola nelle Impostazioni."))
         case .browser:
             EmptyView()
         }
@@ -368,6 +442,98 @@ struct ShortcutEditorView: View {
             .font(.system(size: 11))
             .foregroundStyle(CapsuleStyle.secondaryText)
             .padding(.horizontal, 16)
+    }
+}
+
+/// The things a shortcut opens together, and the buttons that add more.
+private struct EditorItemList: View {
+    static let visibleRows = 4
+    static let rowHeight: CGFloat = 36
+
+    @ObservedObject var editor: ShortcutEditorModel
+
+    private var listHeight: CGFloat {
+        // Half a row more says that the list goes on.
+        let rows = editor.items.count > Self.visibleRows ? CGFloat(Self.visibleRows) + 0.5 : CGFloat(editor.items.count)
+        return rows * Self.rowHeight
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CapsuleStyle.spacing) {
+            if !editor.items.isEmpty {
+                ScrollViewReader { list in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach($editor.items) { $item in
+                                EditorItemRow(item: $item) { editor.remove(item) }
+                            }
+                        }
+                    }
+                    .scrollIndicators(.never)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height: listHeight)
+                    .onChange(of: editor.items.count) { old, new in
+                        if new > old, let id = editor.items.last?.id { list.scrollTo(id) }
+                    }
+                }
+            }
+            HStack(spacing: CapsuleStyle.spacing) {
+                Text(editor.items.isEmpty ? tr("Aggiungi quello che vuoi aprire") : tr("Aggiungi"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(CapsuleStyle.secondaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button(tr("App")) { editor.chooseItems(.application) }
+                    .accessibilityLabel(tr("Aggiungi un’app"))
+                Button(tr("Sito"), action: editor.addSite)
+                    .accessibilityLabel(tr("Aggiungi un sito"))
+                Button(tr("File")) { editor.chooseItems(.fileOrFolder) }
+                    .accessibilityLabel(tr("Aggiungi un file o una cartella"))
+            }
+            .buttonStyle(CapsuleButtonStyle())
+            .padding(.leading, 16)
+            .padding(.trailing, CapsuleStyle.inset)
+            .frame(height: CapsuleStyle.height)
+            .modifier(CapsuleRowSurface())
+        }
+    }
+}
+
+private struct EditorItemRow: View {
+    @Binding var item: EditorItem
+    let remove: () -> Void
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if item.choice == .website {
+                CapsuleChip(systemImage: "link")
+                TextField(tr("Indirizzo web"), text: $item.target, prompt: Text(verbatim: "example.com"))
+                    .textFieldStyle(.plain)
+                    .focused($isFocused)
+                    .onAppear { isFocused = item.target.isEmpty }
+            } else {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: item.target))
+                    .resizable()
+                    .frame(width: CapsuleStyle.controlSize, height: CapsuleStyle.controlSize)
+                    .accessibilityHidden(true)
+                Text(item.title)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(item.target)
+            }
+            Spacer(minLength: 0)
+            Button(action: remove) {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
+            .help(tr("Togli"))
+            .accessibilityLabel(tr("Togli \(item.title)"))
+        }
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(.white)
+        .padding(.horizontal, CapsuleStyle.inset)
+        .frame(height: EditorItemList.rowHeight)
     }
 }
 
@@ -389,7 +555,7 @@ struct HotKeyButton: View {
 }
 
 /// A labelled text field drawn as a capsule. Clicking anywhere on it starts typing.
-private struct CapsuleField: View {
+struct CapsuleField: View {
     let label: String
     @Binding var text: String
     var choose: (() -> Void)?

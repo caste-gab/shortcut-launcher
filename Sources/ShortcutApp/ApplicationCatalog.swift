@@ -98,15 +98,9 @@ func matchingApplications(_ applications: [InstalledApplication], query: String)
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !term.isEmpty else { return [] }
 
-    func rank(_ name: String) -> Int? {
-        if name.compare(term, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame { return -1 }
-        // A match in the middle of a word would put unrelated apps before the web search.
-        return searchRank(of: name, for: term).flatMap { $0 < 2 ? $0 : nil }
-    }
-
     return applications.enumerated()
         .compactMap { offset, application in
-            ([application.name] + application.otherNames).compactMap(rank).min()
+            launchRank(of: [application.name] + application.otherNames, for: term)
                 .map { (rank: $0, offset: offset, application: application) }
         }
         .sorted {
@@ -116,4 +110,13 @@ func matchingApplications(_ applications: [InstalledApplication], query: String)
         }
         .prefix(5)
         .map(\.application)
+}
+
+/// How well something to launch answers a search, by the best of its names: -1 when it is the whole name.
+/// A match in the middle of a word does not count: it would put unrelated results before the web search.
+func launchRank(of names: [String], for term: String) -> Int? {
+    names.compactMap { name in
+        if name.compare(term, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame { return -1 }
+        return searchRank(of: name, for: term).flatMap { $0 < 2 ? $0 : nil }
+    }.min()
 }

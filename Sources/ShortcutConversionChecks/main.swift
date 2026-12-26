@@ -733,5 +733,131 @@ enum ShortcutConversionChecks {
             !archiveIsPlayable && archiveTargets.isEmpty,
             "common archives are rejected as non-media: playable=\(archiveIsPlayable), targets=\(archiveTargets)"
         )
+
+        try await checkImageTools(in: directory)
+    }
+
+    /// Smaller images and one PDF from many.
+    static func checkImageTools(in root: URL) async throws {
+        let directory = root.appendingPathComponent("image-tools", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        func picture(_ name: String, _ width: Int, _ height: Int, _ type: UTType, isTransparent: Bool = false) throws -> URL {
+            let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: (isTransparent ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue
+            )!
+            context.setFillColor(CGColor(srgbRed: 0, green: 0.6, blue: 0.2, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
+            let url = directory.appendingPathComponent(name)
+            let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+            precondition(CGImageDestinationFinalize(destination))
+            return url
+        }
+        func pixels(_ url: URL) -> [Int]? { readDisplayedImage(url).map { [$0.width, $0.height] } }
+
+        let photo = directory.appendingPathComponent("Vacanza.JPG")
+        writeRotatedPhoto(to: photo)
+        let original = try Data(contentsOf: photo)
+        check(ImageTools.longestSide(of: photo) == 64, "the longest side of an image is known")
+        let smaller = try await ImageTools.shrink(photo, longestSide: 32)
+        let shown = readDisplayedImage(smaller)
+        check(
+            smaller.lastPathComponent == "Vacanza-32px.JPG" && shown?.width == 16 && shown?.height == 32
+                && shown?.topIsRed == true && shown?.bottomIsBlue == true && shown?.orientation == 1,
+            "a smaller copy keeps the shape, the direction, and the format of the photo"
+        )
+        let smallerIsClean = try !containsPrivateText(smaller)
+        check(
+            smallerIsClean && shown?.hasLocation == false && shown?.captureDate != nil && shown?.cameraModel == "Camera model",
+            "the smaller copy keeps the date and the camera, without the location or names"
+        )
+        let untouched = try Data(contentsOf: photo) == original
+        check(untouched, "the original does not change")
+        let second = try await ImageTools.shrink(photo, longestSide: 32)
+        check(second.lastPathComponent == "Vacanza-32px-2.JPG", "a second copy does not replace the first")
+        await expectError({ _ = try await ImageTools.shrink(photo, longestSide: 64) }, "an image is never made larger")
+        let logo = try picture("Logo.png", 400, 100, .png, isTransparent: true)
+        let smallLogo = try await ImageTools.shrink(logo, longestSide: 200)
+        let logoSource = CGImageSourceCreateWithURL(smallLogo as CFURL, nil)!
+        let logoProperties = CGImageSourceCopyPropertiesAtIndex(logoSource, 0, nil) as? [CFString: Any]
+        check(pixels(smallLogo) == [200, 50] && logoProperties?[kCGImagePropertyHasAlpha] as? Bool == true, "a transparent image stays transparent")
+
+        let pages = [
+            try picture("Pagina 10.png", 100, 200, .png), try picture("Pagina 2.png", 300, 100, .png),
+            try picture("Pagina 1.heic", 200, 200, .heic), photo
+        ]
+        let steps = ProgressRecorder()
+        let pdf = try await ImageTools.makePDF(from: pages) { steps.append($0) }
+        let document = PDFDocument(url: pdf)
+        let shapes = (0..<(document?.pageCount ?? 0)).compactMap { document?.page(at: $0)?.bounds(for: .mediaBox).size }
+            .map { ($0.width / $0.height * 100).rounded() / 100 }
+        check(
+            pdf.lastPathComponent == "Pagina 1-converted.pdf" && shapes == [1, 3, 0.5, 0.5],
+            "every image is a page of its own shape, ordered by name with 2 before 10 \(shapes)"
+        )
+        check(steps.values.last == .fraction(1) && steps.values.count == 4, "the progress follows the pages")
+        /// What the photos stored in a file say about where, when, and with what they were taken.
+        func photoTags(in url: URL) throws -> [String] {
+            var data = try Data(contentsOf: url)
+            var tags: [String] = []
+            while let start = data.range(of: Data([0xFF, 0xD8, 0xFF])) {
+                data = Data(data[start.lowerBound...])
+                let source = CGImageSourceCreateWithData(data as CFData, nil)
+                let properties = source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [CFString: Any] ?? [:]
+                // macOS always writes the resolution, which says nothing about the photo.
+                let camera = (properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]).keys.filter {
+                    ![kCGImagePropertyTIFFResolutionUnit, kCGImagePropertyTIFFXResolution, kCGImagePropertyTIFFYResolution].contains($0)
+                }
+                tags.append(properties[kCGImagePropertyGPSDictionary] == nil && camera.isEmpty ? "clean" : "tagged")
+                data = Data(data.dropFirst(3))
+            }
+            return tags
+        }
+        let (photoTagsBefore, photoTagsInside) = try (photoTags(in: photo), photoTags(in: pdf))
+        let photoLeaks = try containsPrivateText(photo)
+        let pdfIsClean = try !containsPrivateText(pdf)
+        check(photoLeaks && photoTagsBefore == ["tagged"], "the photo has a location and names to lose \(photoTagsBefore)")
+        check(
+            pdfIsClean && photoTagsInside.count >= 2 && Set(photoTagsInside) == ["clean"]
+                && document?.documentAttributes?.values.contains { "\($0)".contains(NSUserName()) } != true,
+            "the photos in the PDF have no location or names, and the PDF does not name the user \(photoTagsInside)"
+        )
+        // Phones save portrait photos lying down, with a tag that says how to turn them.
+        let portrait = directory.appendingPathComponent("Verticale.heic")
+        let noise = CGContext(
+            data: nil, width: 1600, height: 1200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        var seed: UInt32 = 7
+        for x in 0..<160 {
+            for y in 0..<120 {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                noise.setFillColor(CGColor(srgbRed: CGFloat(seed >> 24) / 255, green: CGFloat(x) / 160, blue: CGFloat(y) / 120, alpha: 1))
+                noise.fill(CGRect(x: x * 10, y: y * 10, width: 10, height: 10))
+            }
+        }
+        let portraitDestination = CGImageDestinationCreateWithURL(portrait as CFURL, UTType.heic.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(portraitDestination, noise.makeImage()!, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        precondition(CGImageDestinationFinalize(portraitDestination))
+        let portraitPDF = try await ImageTools.makePDF(from: [portrait]) { _ in }
+        let portraitPhotos = try photoTags(in: portraitPDF).count
+        let portraitPage = PDFDocument(url: portraitPDF)?.page(at: 0)?.bounds(for: .mediaBox).size
+        check(
+            portraitPhotos >= 1 && (portraitPage?.height ?? 0) > (portraitPage?.width ?? 0),
+            "a portrait photo of a phone stays compressed in the PDF, and upright \(portraitPhotos)"
+        )
+
+        let page = document?.page(at: 3)?.thumbnail(of: CGSize(width: 100, height: 200), for: .mediaBox)
+        let bitmap = page?.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))
+        let top = bitmap?.colorAt(x: bitmap!.pixelsWide / 2, y: bitmap!.pixelsHigh / 8)?.usingColorSpace(.sRGB)
+        check((top?.redComponent ?? 0) > 0.7 && (top?.blueComponent ?? 1) < 0.3, "a rotated photo is upright in the PDF")
+
+        let broken = directory.appendingPathComponent("Rotta.png")
+        try Data("rotta".utf8).write(to: broken)
+        check(ImageTools.longestSide(of: broken) == nil && ImageTools.longestSide(of: pdf) == nil, "a broken image and a PDF are not images")
+        await expectError({ _ = try await ImageTools.makePDF(from: [logo, broken]) { _ in } }, "a broken image stops the PDF")
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix(".shortcut") || $0 == "Logo-converted.pdf" }
+        check(leftovers.isEmpty, "a PDF that fails leaves nothing behind")
     }
 }

@@ -30,7 +30,8 @@ The app starts with no predefined shortcuts and guides the user to create the fi
 
 - Shortcuts can open an application, an HTTP/HTTPS website, or a local file or folder, and convert files using formats supported by macOS APIs.
 - File conversion never overwrites the source and does not bundle third-party converters; common archive conversion is not included.
-- Each shortcut has a name, one action, and a hotkey. Actions without an app, site, or file to choose (open the browser, search the web, convert files, Terminal command) have a fixed name that cannot be changed. One action per shortcut is an implementation assumption for the first version.
+- Each shortcut has a name, one action, and a hotkey. Actions without an app, site, or file to choose (open the browser, search the web, convert files, Terminal command) have a fixed name that cannot be changed. A shortcut has one action; the action "Open several things" holds a list of apps, sites, files, and folders, and never a command, because shortcuts can be imported from a file made by someone else.
+- The hotkey of an app (or of the default browser) hides it when it is already in front with a window. Only the hotkey does this, not a click in a list, and it can be turned off in Settings.
 - Hotkeys are assumed to work globally while another app is active.
 - Closing all windows leaves the app running from the menu bar, with its hotkeys still registered.
 - Settings can control Dock visibility and enable launching the app at login; Dock visibility is on by default.
@@ -38,6 +39,9 @@ The app starts with no predefined shortcuts and guides the user to create the fi
 - Saved shortcuts can be searched and deleted with confirmation.
 - The app is available in English, Italian, and Spanish. It follows macOS unless the user chooses a language in Settings; the change is immediate.
 - The search action opens a Spotlight-like capsule at the pointer. While typing it lists matching installed apps, then a web search that opens in the default browser with the search engine chosen in Settings.
+- The search capsule also lists the matching shortcuts, in one list with the apps (five at most). A keyword chosen by the user sends the rest of the text to a site: `yt gatti` searches YouTube. The keywords are edited in Settings; only http and https addresses are accepted.
+- It converts units offline (`10 km in miglia`), with exact factors and names in the three languages. Currencies are left out because they need a connection.
+- In the conversion menu, images have two more choices: a smaller copy (longest side of 2048, 1280, 640, 320, or 160 pixels: the three largest that make the image smaller) and one PDF with a page for each image. Like the conversions, they never touch the original and leave out location, names, and serial numbers.
 - The same capsule calculates while the user types (operations, powers, roots, percentages, trigonometry in degrees or, with pi, in radians, logarithms, factorials) and copies the result with Return. A search that starts with `!` lists only files and folders, by any part of their name, from the home folder of the user down. The app reads the names itself and keeps them in memory, because the Spotlight index misses many files. Both are switches in the settings of the action: calculations start on, files start off because macOS asks for permission.
 - In the search capsule, `⌘` with Return or a click shows an app or a file in the Finder instead of opening it. The height of the search capsules follows the results, their width never changes.
 - A quick search opens at the pointer with its own global hotkey (`⌘⇧Space`, changeable in Settings) and runs the chosen shortcut.

@@ -166,6 +166,8 @@ struct ShortcutHomeView: View {
             return tr("Apri sito · \(url)")
         case .openItem(let path):
             return tr("Apri file/cartella · \(URL(fileURLWithPath: path).lastPathComponent)")
+        case .openTogether(let actions):
+            return tr("Apri insieme · \(actions.compactMap(\.targetName).joined(separator: ", "))")
         case .openDefaultBrowser:
             return tr("Apri browser")
         case .searchWeb:

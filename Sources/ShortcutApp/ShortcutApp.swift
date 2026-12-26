@@ -220,20 +220,16 @@ final class ShortcutAppModel: ObservableObject {
     let store: ShortcutStore?
     let runner = ShortcutRunner(
         openURL: { NSWorkspace.shared.open($0) },
-        openDefaultBrowser: {
-            guard let httpsURL = URL(string: "https://example.com"),
-                  let applicationURL = NSWorkspace.shared.urlForApplication(toOpen: httpsURL) else {
-                return false
-            }
-            return NSWorkspace.shared.open(applicationURL)
-        }
+        openDefaultBrowser: { defaultBrowserURL().map { NSWorkspace.shared.open($0) } ?? false }
     )
+    private let applicationToggle = ApplicationToggle()
     let hotKeys = GlobalHotKeyManager()
     let conversionOverlay = ConversionOverlayCoordinator()
     let terminalCapsule = TerminalCommandCapsuleCoordinator()
     let quickSearch = QuickSearchCoordinator()
     let applicationCatalog: ApplicationCatalog
     let webSearch: WebSearchCoordinator
+    let searchKeywords = SearchKeywordList()
     let quickSearchRecorder = HotKeyRecorder()
     let updateNotifications: UpdateNotifications
     let updater: AppUpdater
@@ -285,7 +281,7 @@ final class ShortcutAppModel: ObservableObject {
         }
 
         hotKeys.onTrigger = { [weak self] id in
-            Task { @MainActor in self?.run(id: id) }
+            Task { @MainActor in self?.pressHotKey(of: id) }
         }
         applicationCatalog.refresh()
         hotKeys.onQuickSearch = { [weak self] in
@@ -428,7 +424,7 @@ final class ShortcutAppModel: ObservableObject {
         if case .searchWeb = shortcut.action {
             // Apps installed since the last search appear as soon as they are found.
             applicationCatalog.refresh()
-            webSearch.toggle { [weak self] url in
+            webSearch.toggle(shortcuts: shortcuts, onRun: { [weak self] in self?.launch(id: $0) }) { [weak self] url in
                 guard !NSWorkspace.shared.open(url) else { return }
                 self?.errorMessage = url.isFileURL
                     ? tr("Non riesco ad aprire «\(url.deletingPathExtension().lastPathComponent)».")
@@ -580,6 +576,14 @@ final class ShortcutAppModel: ObservableObject {
 
     private func hotKeyErrorMessage(_ failedNames: [String]) -> String {
         tr("macOS non ha potuto registrare queste hotkey: \(failedNames.joined(separator: ", ")). Prova una combinazione diversa.")
+    }
+
+    /// Only the hotkey hides an app: who picks a shortcut from a list wants to see it.
+    private func pressHotKey(of id: UUID) {
+        if HotKeyHidePreference.value(from: .standard),
+           let shortcut = shortcuts.first(where: { $0.id == id }),
+           applicationToggle.hide(for: shortcut.action) { return }
+        run(id: id)
     }
 
     private func run(id: UUID) {

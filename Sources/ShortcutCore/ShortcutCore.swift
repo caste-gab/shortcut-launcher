@@ -72,6 +72,8 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
     case openApplication(path: String)
     case openWebsite(url: String)
     case openItem(path: String)
+    /// Apps, sites, files, and folders. Nothing else: see `isPartOfAGroup`.
+    case openTogether([ShortcutAction])
     case openDefaultBrowser
     case searchWeb
     case convertFile
@@ -86,6 +88,7 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
         case openApplication
         case openWebsite
         case openItem
+        case openTogether
         case openDefaultBrowser
         case searchWeb
         case convertFile
@@ -101,6 +104,8 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
             self = .openWebsite(url: try container.decode(String.self, forKey: .value))
         case .openItem:
             self = .openItem(path: try container.decode(String.self, forKey: .value))
+        case .openTogether:
+            self = .openTogether(try container.decode([ShortcutAction].self, forKey: .value))
         case .openDefaultBrowser:
             self = .openDefaultBrowser
         case .searchWeb:
@@ -124,6 +129,9 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
         case .openItem(let path):
             try container.encode(ActionType.openItem, forKey: .type)
             try container.encode(path, forKey: .value)
+        case .openTogether(let actions):
+            try container.encode(ActionType.openTogether, forKey: .type)
+            try container.encode(actions, forKey: .value)
         case .openDefaultBrowser:
             try container.encode(ActionType.openDefaultBrowser, forKey: .type)
         case .searchWeb:
@@ -164,8 +172,42 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
                 throw ShortcutError.invalidAction
             }
             return URL(fileURLWithPath: path)
-        case .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand:
+        case .openTogether, .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand:
             throw ShortcutError.invalidAction
+        }
+    }
+
+    /// What the action opens, in a few words: the name of the app or file, or the address of the site.
+    public var targetName: String? {
+        switch self {
+        case .openApplication(let path):
+            return URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        case .openWebsite(let address):
+            guard let host = try? urlToOpen().host else { return address }
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        case .openItem(let path):
+            return URL(fileURLWithPath: path).lastPathComponent
+        case .openTogether, .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand:
+            return nil
+        }
+    }
+
+    /// A group may come from a file made by someone else: it must never run a command.
+    fileprivate var isPartOfAGroup: Bool {
+        switch self {
+        case .openApplication, .openWebsite, .openItem: true
+        case .openTogether, .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand: false
+        }
+    }
+
+    fileprivate func contains(_ query: String) -> Bool {
+        switch self {
+        case .openApplication(let text), .openWebsite(let text), .openItem(let text), .runTerminalCommand(let text):
+            text.localizedCaseInsensitiveContains(query)
+        case .openTogether(let actions):
+            actions.contains { $0.contains(query) }
+        case .openDefaultBrowser, .searchWeb, .convertFile:
+            false
         }
     }
 }
@@ -191,24 +233,11 @@ public struct ShortcutDefinition: Identifiable, Codable, Equatable, Sendable {
     public func matches(searchTerm: String) -> Bool {
         let query = searchTerm.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return true }
-        guard !name.localizedCaseInsensitiveContains(query) else { return true }
-
-        switch action {
-        case .openApplication(let path):
-            return path.localizedCaseInsensitiveContains(query)
-        case .openWebsite(let url):
-            return url.localizedCaseInsensitiveContains(query)
-        case .openItem(let path):
-            return path.localizedCaseInsensitiveContains(query)
-        case .runTerminalCommand(let command):
-            return command.localizedCaseInsensitiveContains(query)
-        case .openDefaultBrowser, .searchWeb, .convertFile:
-            return false
-        }
+        return name.localizedCaseInsensitiveContains(query) || action.contains(query)
     }
 }
 
-public enum ShortcutError: LocalizedError {
+public enum ShortcutError: LocalizedError, Equatable {
     case emptyName
     case invalidAction
     case invalidHotKey
@@ -216,6 +245,10 @@ public enum ShortcutError: LocalizedError {
     case duplicateShortcutID
     case shortcutNotFound
     case couldNotOpen
+    /// Things of a group that are not on this Mac any more.
+    case missing([String])
+    /// Things of a group that did not open, while the others did.
+    case notOpened([String])
 
     public var errorDescription: String? {
         switch self {
@@ -226,6 +259,8 @@ public enum ShortcutError: LocalizedError {
         case .duplicateShortcutID: tr("Il file contiene shortcut duplicate o già presenti.")
         case .shortcutNotFound: tr("La shortcut non esiste più.")
         case .couldNotOpen: tr("macOS non è riuscito ad aprire l'elemento.")
+        case .missing(let names): tr("Non trovo \(names.joined(separator: ", ")). Togli o scegli di nuovo quello che manca.")
+        case .notOpened(let names): tr("Non riesco ad aprire: \(names.joined(separator: ", ")).")
         }
     }
 }
@@ -322,6 +357,12 @@ public final class ShortcutStore {
         case .openApplication(let path) where allowingStaleLocalPaths,
              .openItem(let path) where allowingStaleLocalPaths:
             guard path.hasPrefix("/") else { throw ShortcutError.invalidAction }
+        case .openTogether(let actions):
+            guard !actions.isEmpty, actions.allSatisfy(\.isPartOfAGroup) else { throw ShortcutError.invalidAction }
+            let missing = actions.filter { (try? $0.urlToOpen()) == nil }
+            guard missing.isEmpty || allowingStaleLocalPaths else {
+                throw ShortcutError.missing(missing.compactMap(\.targetName))
+            }
         default:
             _ = try shortcut.action.urlToOpen()
         }
@@ -361,6 +402,14 @@ public struct ShortcutRunner {
             guard openDefaultBrowser() else {
                 throw ShortcutError.couldNotOpen
             }
+            return
+        }
+        if case .openTogether(let actions) = action {
+            let failed = actions.filter { action in
+                guard action.isPartOfAGroup, let url = try? action.urlToOpen() else { return true }
+                return !openURL(url)
+            }
+            guard failed.isEmpty else { throw ShortcutError.notOpened(failed.compactMap(\.targetName)) }
             return
         }
         guard openURL(try action.urlToOpen()) else {

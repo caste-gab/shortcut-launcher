@@ -120,7 +120,7 @@ struct CircleConversionMenuView: View {
             if model.isLoading {
                 Text(tr("Cerco i formati disponibili…"))
                     .foregroundStyle(CapsuleStyle.secondaryText)
-            } else if model.destinations.isEmpty {
+            } else if model.items.isEmpty {
                 Label(
                     model.errorMessage ?? tr("Nessuna conversione disponibile."),
                     systemImage: "exclamationmark.triangle.fill"
@@ -130,7 +130,11 @@ struct CircleConversionMenuView: View {
                 .lineLimit(2)
             } else if model.isConverting {
                 VStack(spacing: 2) {
-                    Text(tr("Conversione file \(model.currentFileIndex ?? 1) di \(model.sourceURLs.count)…"))
+                    Text(
+                        model.activeItem == .pdf
+                            ? tr("Creo il PDF…")
+                            : tr("Conversione file \(model.currentFileIndex ?? 1) di \(model.sourceURLs.count)…")
+                    )
                     Text(tr("Premi Esc per annullare"))
                         .font(.caption2)
                         .foregroundStyle(CapsuleStyle.secondaryText)
@@ -163,7 +167,11 @@ struct CircleConversionMenuView: View {
                 Text(summary)
                     .foregroundStyle(CapsuleStyle.secondaryText)
             } else {
-                Text(tr("Scegli un formato · Esc per chiudere"))
+                Text(
+                    model.isChoosingSize
+                        ? tr("Scegli il lato più lungo · Esc per chiudere")
+                        : tr("Scegli un formato · Esc per chiudere")
+                )
                     .foregroundStyle(CapsuleStyle.secondaryText)
             }
         }
@@ -187,22 +195,23 @@ private struct CircleFormatRingView: View {
 
     var body: some View {
         ZStack {
-            if !model.isLoading && !model.destinations.isEmpty {
-                ForEach(Array(model.destinations.enumerated()), id: \.element.id) { index, target in
+            if !model.isLoading && !model.items.isEmpty {
+                ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                     let position = CircleMenuLayout.itemCenter(
                         index: index,
-                        count: model.destinations.count
+                        count: model.items.count
                     )
                     let isActive = model.isConverting
-                        ? model.activeTarget == target
-                        : hover.target == target
-                    FormatConversionButton(
-                        target: target,
+                        ? model.activeItem == item
+                        : hover.item == item
+                    ConversionItemButton(
+                        item: item,
+                        joinsFiles: model.sourceURLs.count > 1,
                         isHighlighted: isActive,
                         isConverting: model.isConverting && isActive,
                         isDisabled: model.isConverting && !isActive,
                         progress: model.progress,
-                        action: { model.choose(target) }
+                        action: { model.choose(item) }
                     )
                     .position(
                         x: model.isPresented ? position.x : CircleMenuLayout.center.x,
@@ -233,15 +242,12 @@ private struct CircleFormatRingView: View {
     }
 
     private func updateHover(at location: CGPoint?) {
-        let target = location.flatMap { point -> ConversionTarget? in
-            guard let index = CircleMenuLayout.itemIndex(
-                at: point,
-                count: model.destinations.count
-            ) else { return nil }
-            return model.destinations[index]
+        let items = model.items
+        let item = location.flatMap { point -> ConversionMenuItem? in
+            CircleMenuLayout.itemIndex(at: point, count: items.count).map { items[$0] }
         }
-        guard target != hover.target else { return }
-        hover.target = target
+        guard item != hover.item else { return }
+        hover.item = item
     }
 }
 
@@ -299,8 +305,10 @@ private struct PointerHoverTracker: NSViewRepresentable {
     }
 }
 
-private struct FormatConversionButton: View {
-    let target: ConversionTarget
+private struct ConversionItemButton: View {
+    let item: ConversionMenuItem
+    /// Several images become one PDF, not one each.
+    let joinsFiles: Bool
     let isHighlighted: Bool
     let isConverting: Bool
     let isDisabled: Bool
@@ -310,9 +318,7 @@ private struct FormatConversionButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 7) {
-                iconImage
-                    .resizable()
-                    .interpolation(.high)
+                icon
                     .frame(
                         width: CircleMenuLayout.iconSize,
                         height: CircleMenuLayout.iconSize
@@ -337,10 +343,11 @@ private struct FormatConversionButton: View {
                                 .controlSize(.mini)
                         }
                     } else {
-                        Text(target.fileExtension.uppercased())
+                        Text(title)
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(isHighlighted ? CapsuleStyle.onWhite : .white)
                             .lineLimit(1)
+                            .fixedSize()
                             .padding(.horizontal, 7)
                             .frame(height: 16)
                             .background(.white.opacity(isHighlighted ? 1 : 0), in: Capsule())
@@ -363,16 +370,66 @@ private struct FormatConversionButton: View {
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)
-        .accessibilityLabel(tr("Converti in \(target.fileExtension.uppercased())"))
+        .accessibilityLabel(explanation)
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     }
 
-    private var iconImage: Image {
-        if let cgImage = CircleMenuIcons.cgImage(for: target.fileExtension) {
-            return Image(decorative: cgImage, scale: 1)
+    private static let pdf = "pdf"
+
+    private var title: String {
+        switch item {
+        case .format(let target): target.fileExtension.uppercased()
+        case .sizes: tr("Riduci")
+        case .size(let side): "\(side) px"
+        case .pdf: joinsFiles ? tr("PDF unico") : Self.pdf.uppercased()
+        case .back: tr("Indietro")
         }
-        let type = UTType(filenameExtension: target.fileExtension) ?? .data
-        return Image(nsImage: NSWorkspace.shared.icon(for: type))
+    }
+
+    private var explanation: String {
+        switch item {
+        case .format(let target): tr("Converti in \(target.fileExtension.uppercased())")
+        case .sizes: tr("Rimpicciolisci")
+        case .size(let side): tr("Rimpicciolisci a \(side) pixel")
+        case .pdf: joinsFiles ? tr("Unisci in un PDF") : tr("Converti in \(Self.pdf.uppercased())")
+        case .back: tr("Indietro")
+        }
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        switch item {
+        case .format(let target): fileIcon(target.fileExtension)
+        case .pdf: fileIcon(Self.pdf)
+        case .sizes: symbol("arrow.down.right.and.arrow.up.left", size: 19)
+        case .size(let side): symbol("photo", size: Self.symbolSize(for: side))
+        case .back: symbol("chevron.left", size: 19)
+        }
+    }
+
+    /// The smaller the image, the smaller its symbol.
+    private static func symbolSize(for side: Int) -> CGFloat {
+        switch side {
+        case 2000...: 26
+        case 1000...: 22
+        case 500...: 18
+        case 200...: 15
+        default: 12
+        }
+    }
+
+    private func fileIcon(_ fileExtension: String) -> some View {
+        let image = CircleMenuIcons.cgImage(for: fileExtension).map { Image(decorative: $0, scale: 1) }
+            ?? Image(nsImage: NSWorkspace.shared.icon(for: UTType(filenameExtension: fileExtension) ?? .data))
+        return image.resizable().interpolation(.high)
+    }
+
+    private func symbol(_ name: String, size: CGFloat) -> some View {
+        Image(systemName: name)
+            .font(.system(size: size, weight: .medium))
+            .foregroundStyle(.white.opacity(0.92))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

@@ -6,7 +6,9 @@ struct ShortcutSettingsView: View {
     @ObservedObject private var model: ShortcutAppModel
     @ObservedObject private var updater: AppUpdater
     @ObservedObject private var updateNotifications: UpdateNotifications
+    @ObservedObject private var searchKeywords: SearchKeywordList
     @AppStorage(DockIconPreference.key) private var showAppInDock = true
+    @AppStorage(HotKeyHidePreference.key) private var hotKeyHidesApp = true
     @AppStorage(ConversionMenuPreference.key) private var keepConversionMenuOpen = true
     @AppStorage(AppLanguage.key) private var language = AppLanguage.automatic
     @AppStorage(SearchEngine.key) private var searchEngine = SearchEngine.google
@@ -20,6 +22,7 @@ struct ShortcutSettingsView: View {
         self.model = model
         updater = model.updater
         updateNotifications = model.updateNotifications
+        searchKeywords = model.searchKeywords
     }
 
     var body: some View {
@@ -43,6 +46,15 @@ struct ShortcutSettingsView: View {
                         CapsuleLabel(title: tr("Avvia al login"), detail: loginDetail, detailLines: nil)
                     }
                     .modifier(SettingCapsule(systemImage: "power"))
+
+                    Toggle(isOn: $hotKeyHidesApp) {
+                        CapsuleLabel(
+                            title: tr("Stesso tasto per nascondere"),
+                            detail: tr("Se l’app è già davanti, la sua hotkey la nasconde."),
+                            detailLines: nil
+                        )
+                    }
+                    .modifier(SettingCapsule(systemImage: "eye.slash.fill"))
                 }
 
                 section(tr("Aggiornamenti")) {
@@ -135,8 +147,8 @@ struct ShortcutSettingsView: View {
 
                     Toggle(isOn: $searchCalculates) {
                         CapsuleLabel(
-                            title: tr("Calcoli"),
-                            detail: tr("Scrivi 12*8, √16, 15% di 80 o sin(30). Invio copia il risultato."),
+                            title: tr("Calcoli e unità di misura"),
+                            detail: tr("Scrivi 12*8, √16, 15% di 80 o 10 km in miglia. Invio copia il risultato."),
                             detailLines: nil
                         )
                     }
@@ -146,6 +158,33 @@ struct ShortcutSettingsView: View {
                         CapsuleLabel(title: tr("File e cartelle"), detail: filesDetail, detailLines: nil)
                     }
                     .modifier(SettingCapsule(systemImage: "folder.fill"))
+                }
+
+                section(tr("Parole chiave")) {
+                    HStack(spacing: 10) {
+                        CapsuleLabel(
+                            title: tr("Cerca in un sito"),
+                            detail: tr("Nella ricerca magica scrivi la parola e poi cosa cercare, per esempio yt gatti."),
+                            detailLines: nil
+                        )
+                        Button(tr("Aggiungi")) { searchKeywords.beginEditing() }
+                            .buttonStyle(CapsuleButtonStyle())
+                    }
+                    .modifier(SettingCapsule(systemImage: "text.magnifyingglass"))
+
+                    ForEach(searchKeywords.keywords) { keyword in
+                        HStack(spacing: 2) {
+                            CapsuleLabel(title: keyword.word, detail: tr("Cerca su \(keyword.title)"))
+                            Button { searchKeywords.beginEditing(keyword) } label: { Image(systemName: "pencil") }
+                                .help(tr("Modifica \(keyword.word)"))
+                                .accessibilityLabel(tr("Modifica \(keyword.word)"))
+                            Button { searchKeywords.delete(keyword) } label: { Image(systemName: "trash") }
+                                .help(tr("Elimina \(keyword.word)"))
+                                .accessibilityLabel(tr("Elimina \(keyword.word)"))
+                        }
+                        .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
+                        .modifier(SettingCapsule(systemImage: "link"))
+                    }
                 }
 
                 section(tr("Conversione file")) {
@@ -222,6 +261,14 @@ struct ShortcutSettingsView: View {
         .tint(.green)
         .frame(width: Self.width)
         .background(CapsuleWindowBackground())
+        .sheet(item: $searchKeywords.editor) { editor in
+            SearchKeywordEditorView(
+                editor: editor,
+                onSave: searchKeywords.saveEditor,
+                onCancel: { searchKeywords.editor = nil }
+            )
+            .presentationBackground { CapsuleWindowBackground() }
+        }
         .alert(
             model.settingsError?.title ?? "",
             isPresented: Binding(

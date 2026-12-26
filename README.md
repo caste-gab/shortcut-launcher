@@ -46,9 +46,10 @@ Each shortcut has a hotkey and one of these actions:
 | **Open an app** | Starts the app, or brings it to the front |
 | **Open a website** | Opens an address in your default browser |
 | **Open file/folder** | Opens a file or a folder on your Mac |
+| [**Open several things**](#open-several-things) | Opens apps, websites, files, and folders together |
 | **Open browser** | Opens your default browser |
-| [**Magic search**](#magic-search) | Finds apps, calculates, searches the web, and finds files with `!` |
-| [**Convert files**](#convert-files) | Changes the format of the files selected in the Finder |
+| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, and searches the web |
+| [**Convert files**](#convert-files) | Changes the format of the files selected in the Finder, makes images smaller, and joins them in a PDF |
 | [**Terminal command**](#terminal-command) | Opens a small capsule to run commands |
 
 Run a shortcut with its hotkey, from the quick search, from the menu bar icon, or with a click in the main window.
@@ -57,9 +58,15 @@ Run a shortcut with its hotkey, from the quick search, from the menu bar icon, o
 
 ### Create a shortcut
 
-<img src="docs/images/create.webp" width="830" alt="The main window with seven shortcuts, and the editor with the actions and the hotkey">
+<img src="docs/images/create.webp" width="830" alt="The main window with seven shortcuts, and the editor of a shortcut that opens an app, a website, and a folder together">
 
 Click **+**, choose an action, then click the hotkey and press the combination you want. You can hold several modifiers together, such as `⌘⌥⌃P`.
+
+The hotkey that opens an app also hides it: press it once and the app comes to the front, press it again and it goes away. You can turn this off in Settings.
+
+### Open several things
+
+One shortcut can prepare everything you need: choose **Open several things**, then add apps, websites, files, and folders. A shortcut named *Work* could open Mail, your calendar, and the folder of a project with one hotkey. If something is missing, the rest opens anyway and the app tells you what did not.
 
 ### Quick search
 
@@ -69,11 +76,13 @@ Press `⌘⇧Space` in any app to open the quick search at the pointer. Type par
 
 <img src="docs/images/search.webp" width="830" alt="The search capsule with the text cal, two matching apps, and a web search">
 
-Type a few letters to see up to five matching apps, followed by a web search. Apps are found in every language you use on your Mac, and system apps such as the Finder are included.
+Type a few letters to see up to five matching apps and shortcuts, followed by a web search. Apps are found in every language you use on your Mac, and system apps such as the Finder are included.
 
 The web search uses Google, DuckDuckGo, Bing, Ecosia, Brave Search, or Qwant. You choose which in Settings.
 
 Hold `⌘` while you press `Return` or click to show an app or a file in the Finder instead of opening it.
+
+**Search a website.** Start with a keyword to search a website directly: `yt cats` looks for cats on YouTube. `yt`, `wiki`, and `maps` are ready to use, and you can change them or add your own in Settings. To add a website, search for `%s` on it and copy the address of the results page.
 
 **Calculations.** Type a calculation to see its result, and press `Return` to copy it.
 
@@ -87,11 +96,13 @@ Hold `⌘` while you press `Return` or click to show an app or a file in the Fin
 
 Decimals follow the format of your Mac, such as `2,5` or `2.5`.
 
+**Units.** Type an amount and the unit you want, such as `10 km to miles`, `70 kg in lb`, `30 c in f`, or `100 km/h in mph`. It works without a connection for length, weight, temperature, volume, area, speed, time, data, energy, power, pressure, and angles, with names in English, Italian, and Spanish. Cups, spoons, pints, and gallons are the American ones. Currencies are not included.
+
 **Files and folders.** Turn them on in Settings, then start with `!` to look only for files: `!report july` finds `Report_2026_July.pdf`. The search covers your whole home folder, and any part of the name is enough. Add the name of a folder to narrow it down, such as `!readme website`. The capsule shows up to eight files, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
 
 ### Convert files
 
-<img src="docs/images/convert.webp" width="830" alt="The conversion menu with five image formats around the file Vacation.png">
+<img src="docs/images/convert.webp" width="830" alt="The conversion menu around the photo Vacation.png, with five image formats, Resize, and PDF">
 
 Select one or more files in the Finder and press the hotkey. The menu shows only the formats that work for all of them. If nothing is selected, the app asks you to choose the files.
 
@@ -100,6 +111,10 @@ Select one or more files in the Finder and press the hotkey. The menu shows only
 | **Images** | PNG, JPEG, TIFF, GIF, HEIC, and BMP. Rotated photos are straightened |
 | **Documents** | Markdown to PDF, PDF to text, and between TXT, RTF, and HTML |
 | **Audio and video** | The formats macOS can convert by itself, such as WAV to M4A |
+
+**Smaller images.** With images, choose **Resize** and then the longest side, from 2048 down to 160 pixels. The format stays the same, and images that are already smaller are left alone.
+
+**One PDF from many images.** Select the images and choose **One PDF**. Each image becomes a page, in the order of the file names.
 
 The new file is saved next to the original, and nothing is overwritten. GPS position, names, comments, and serial numbers are not copied from photos and videos.
 
@@ -114,7 +129,7 @@ Write a command and read its output in the same capsule. It stays in the folder 
 
 ### Settings
 
-Choose the language, the search engine, what the search finds, the quick search hotkey, and the size of the Terminal capsule. The app can open at login and stay out of the Dock. You can also export your shortcuts to a JSON file, and import them without replacing the ones you have.
+Choose the language, the search engine, what the search finds, the keywords, the quick search hotkey, and the size of the Terminal capsule. The app can open at login and stay out of the Dock. You can also export your shortcuts to a JSON file, and import them without replacing the ones you have.
 
 ### Updates
 
@@ -125,6 +140,8 @@ The app looks for a new version every day, week, or month, or only when you ask,
 - Hotkeys work while the app is open, even with all its windows closed.
 - After an update, macOS can ask again for the permissions to read the selection in the Finder and to see your folders.
 - If a shortcut and the quick search have the same hotkey, the shortcut wins.
+- macOS 27 also uses `⌘⇧Space`, to ask Siri about what is on the screen. If Siri opens instead of the quick search, choose another hotkey for it in Settings.
+- Versions up to 0.3.1 cannot read your shortcuts while one of them opens several things. Delete it before you go back to an older version.
 - Exported files contain the full paths of your apps and files, so check them before you share them.
 - Each Terminal command runs in its own shell with your user's permissions, so variables and aliases do not carry over. Interactive programs such as `sudo`, `vim`, or `python3` are not supported.
 - The file search leaves out hidden files, the Library, and folders made by tools, such as `node_modules`.
@@ -135,7 +152,7 @@ The app looks for a new version every day, week, or month, or only when you ask,
 - There are no accounts and no analytics. Your shortcuts are one file on your Mac: `~/Library/Application Support/ShortcutLauncherV2/shortcuts.json`.
 - Searches, calculations, the lists of apps and files, and Terminal commands are not saved. The names of your files are read only if you turn them on, and stay in memory while the app is open.
 - To look for updates, the app asks GitHub for the latest version. It sends nothing about you or your shortcuts, and you can turn the automatic check off.
-- A web search goes to the engine you chose, through your browser, only when you open that result.
+- A web search goes to the engine or the website you chose, through your browser, only when you open that result.
 - The first conversion asks for permission to read the selection in the Finder.
 
 ## Build it yourself

@@ -68,11 +68,12 @@ enum ShortcutOrderingChecks {
             shortcut("site 2", .openWebsite(url: "https://two.example"), keyCode: 9),
             shortcut("app 2", .openApplication(path: "/Applications/Two.app"), keyCode: 10),
             shortcut("convert", .convertFile, keyCode: 11),
-            shortcut("terminal", .runTerminalCommand(command: "printf terminal"), keyCode: 12)
+            shortcut("terminal", .runTerminalCommand(command: "printf terminal"), keyCode: 12),
+            shortcut("work", .openTogether([.openWebsite(url: "https://one.example")]), keyCode: 14)
         ]
         check(
             ShortcutListOrder.actionType.applying(to: mixedActions).map(\.name)
-                == ["app 1", "browser", "app 2", "site 1", "search", "site 2", "folder", "convert", "terminal"],
+                == ["app 1", "browser", "app 2", "work", "site 1", "search", "site 2", "folder", "convert", "terminal"],
             "action type keeps terminal commands in their own final group"
         )
         check(

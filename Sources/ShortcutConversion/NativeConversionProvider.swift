@@ -85,40 +85,40 @@ private struct ImageIOConversionProvider: ConversionProvider {
         try Task.checkCancellation()
         progress(.fraction(1))
     }
+}
 
-    /// Applies the orientation tag to the pixels, because GIF and BMP cannot store the tag.
-    private func uprightImage(from imageSource: CGImageSource) -> CGImage? {
-        guard let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) else { return nil }
-        let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any]
-        let orientation = properties?[kCGImagePropertyOrientation] as? Int ?? 1
-        guard orientation != 1 else { return image }
-        return CGImageSourceCreateThumbnailAtIndex(imageSource, 0, [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(image.width, image.height)
-        ] as CFDictionary)
-    }
+/// Applies the orientation tag to the pixels, because GIF and BMP cannot store the tag.
+func uprightImage(from imageSource: CGImageSource) -> CGImage? {
+    guard let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) else { return nil }
+    let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any]
+    let orientation = properties?[kCGImagePropertyOrientation] as? Int ?? 1
+    guard orientation != 1 else { return image }
+    return CGImageSourceCreateThumbnailAtIndex(imageSource, 0, [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: max(image.width, image.height)
+    ] as CFDictionary)
+}
 
-    /// Copies only the capture date and camera model. Listing what may pass keeps out location, names,
-    /// comments, serial numbers, and any other private field a camera or editor adds.
-    private func photoMetadata(from imageSource: CGImageSource) -> [CFString: Any] {
-        let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any]
-        func allowed(_ keys: [CFString], in dictionary: CFString) -> [CFString: Any] {
-            let values = properties?[dictionary] as? [CFString: Any] ?? [:]
-            return values.filter { keys.contains($0.key) }
-        }
-        return [
-            kCGImagePropertyOrientation: 1,
-            kCGImagePropertyExifDictionary: allowed(
-                [kCGImagePropertyExifDateTimeOriginal, kCGImagePropertyExifDateTimeDigitized],
-                in: kCGImagePropertyExifDictionary
-            ),
-            kCGImagePropertyTIFFDictionary: allowed(
-                [kCGImagePropertyTIFFDateTime, kCGImagePropertyTIFFMake, kCGImagePropertyTIFFModel],
-                in: kCGImagePropertyTIFFDictionary
-            )
-        ]
+/// Copies only the capture date and camera model. Listing what may pass keeps out location, names,
+/// comments, serial numbers, and any other private field a camera or editor adds.
+func photoMetadata(from imageSource: CGImageSource) -> [CFString: Any] {
+    let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any]
+    func allowed(_ keys: [CFString], in dictionary: CFString) -> [CFString: Any] {
+        let values = properties?[dictionary] as? [CFString: Any] ?? [:]
+        return values.filter { keys.contains($0.key) }
     }
+    return [
+        kCGImagePropertyOrientation: 1,
+        kCGImagePropertyExifDictionary: allowed(
+            [kCGImagePropertyExifDateTimeOriginal, kCGImagePropertyExifDateTimeDigitized],
+            in: kCGImagePropertyExifDictionary
+        ),
+        kCGImagePropertyTIFFDictionary: allowed(
+            [kCGImagePropertyTIFFDateTime, kCGImagePropertyTIFFMake, kCGImagePropertyTIFFModel],
+            in: kCGImagePropertyTIFFDictionary
+        )
+    ]
 }
 
 private struct AppKitDocumentConversionProvider: ConversionProvider {

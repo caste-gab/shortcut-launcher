@@ -60,46 +60,53 @@ struct SearchOptions: Equatable {
 
     var calculates = false
     var findsFiles = false
+    var keywords: [SearchKeyword] = []
 
     /// The files are off until the user asks for them: macOS wants a permission to show them,
     /// and some search engines give a meaning of their own to the mark.
     static func value(from defaults: UserDefaults) -> SearchOptions {
         SearchOptions(
             calculates: defaults.object(forKey: calculationsKey) as? Bool ?? true,
-            findsFiles: defaults.bool(forKey: filesKey)
+            findsFiles: defaults.bool(forKey: filesKey),
+            keywords: SearchKeyword.value(from: defaults)
         )
     }
 }
 
 enum SearchResult: Identifiable, Equatable {
+    case site(text: String, keyword: SearchKeyword, url: URL)
     case calculation(Calculation)
+    case conversion(UnitConversion)
+    case shortcut(ShortcutDefinition)
     case application(InstalledApplication)
     case file(FoundFile)
     case web(text: String, url: URL)
 
     var id: String {
         switch self {
-        case .calculation: "calculation"
+        case .site: "site"
+        case .calculation, .conversion: "calculation"
+        case .shortcut(let shortcut): "shortcut-\(shortcut.id)"
         case .application(let application): application.url.path
         case .file(let file): file.id
         case .web: "web"
         }
     }
 
-    /// What the result opens: an app, a file, or a web page. A calculation opens nothing.
+    /// What the result opens: an app, a file, or a web page. The others do something else.
     var url: URL? {
         switch self {
-        case .calculation: nil
+        case .calculation, .conversion, .shortcut: nil
         case .application(let application): application.url
         case .file(let file): file.url
-        case .web(_, let url): url
+        case .site(_, _, let url), .web(_, let url): url
         }
     }
 
     var isInFinder: Bool {
         switch self {
         case .application, .file: true
-        case .calculation, .web: false
+        case .site, .calculation, .conversion, .shortcut, .web: false
         }
     }
 }
@@ -127,6 +134,7 @@ final class WebSearchModel: ObservableObject {
 
     let engine: SearchEngine
     let options: SearchOptions
+    private let shortcuts: [ShortcutDefinition]
     private let files: FileIndex
     private var fileSearch: Task<Void, Never>?
     private var fileReading: Task<Void, Never>?
@@ -156,11 +164,13 @@ final class WebSearchModel: ObservableObject {
     init(
         engine: SearchEngine,
         applications: [InstalledApplication],
+        shortcuts: [ShortcutDefinition] = [],
         options: SearchOptions = SearchOptions(),
         files: FileIndex = FileIndex()
     ) {
         self.engine = engine
         self.applications = applications
+        self.shortcuts = shortcuts
         self.options = options
         self.files = files
     }
@@ -240,18 +250,35 @@ final class WebSearchModel: ObservableObject {
         if fileSearch == nil || rows == 0 { fitRows() }
     }
 
-    // MARK: Apps, calculations, and the web
+    // MARK: Shortcuts, apps, calculations, and the web
 
     private func update(keeping id: String?) {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let web = engine.url(for: text).map { SearchResult.web(text: text, url: $0) }
-        let calculation = options.calculates ? Calculation(text).map(SearchResult.calculation) : nil
-        results = [calculation].compactMap { $0 }
-            + matchingApplications(applications, query: text).map(SearchResult.application)
-            + [web].compactMap { $0 }
+        if let site = site(for: text) {
+            // The user said where to search: only the ordinary search is left as an alternative.
+            results = [site, web].compactMap { $0 }
+        } else {
+            results = [result(of: text)].compactMap { $0 }
+                + matchingShortcutsAndApplications(shortcuts, applications, query: text)
+                + [web].compactMap { $0 }
+        }
         message = nil
         selection = results.firstIndex { $0.id == id } ?? 0
         fitRows()
+    }
+
+    private func site(for text: String) -> SearchResult? {
+        for keyword in options.keywords {
+            guard let search = keyword.search(in: text), let url = keyword.url(for: search) else { continue }
+            return .site(text: search, keyword: keyword, url: url)
+        }
+        return nil
+    }
+
+    private func result(of text: String) -> SearchResult? {
+        guard options.calculates else { return nil }
+        return Calculation(text).map(SearchResult.calculation) ?? UnitConversion(text).map(SearchResult.conversion)
     }
 
     private func fitRows() {
@@ -263,8 +290,29 @@ final class WebSearchModel: ObservableObject {
     }
 }
 
-/// Opens a capsule at the pointer that finds the apps and files of this Mac, calculates, and searches
-/// the web, then hands over what to open.
+/// The five shortcuts and apps that match best, in one list. A shortcut that only opens a listed app would
+/// say the same thing twice, and the search does not offer itself.
+@MainActor
+func matchingShortcutsAndApplications(
+    _ shortcuts: [ShortcutDefinition], _ applications: [InstalledApplication], query: String
+) -> [SearchResult] {
+    let applications = matchingApplications(applications, query: query)
+    let paths = Set(applications.map(\.url.path))
+    let ranked = shortcuts.compactMap { shortcut -> (rank: Int, result: SearchResult)? in
+        if case .openApplication(let path) = shortcut.action, paths.contains(path) { return nil }
+        guard shortcut.action != .searchWeb, let rank = launchRank(of: [shortcut.name], for: query) else { return nil }
+        return (rank, .shortcut(shortcut))
+    } + applications.compactMap { application in
+        launchRank(of: [application.name] + application.otherNames, for: query).map { ($0, .application(application)) }
+    }
+    return ranked.enumerated()
+        .sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
+        .prefix(5)
+        .map(\.element.result)
+}
+
+/// Opens a capsule at the pointer that finds the shortcuts, apps, and files of the user, calculates, and
+/// searches the web, then hands over what to run or open.
 @MainActor
 final class WebSearchCoordinator {
     private let presenter: FloatingCapsulePresenter
@@ -295,17 +343,29 @@ final class WebSearchCoordinator {
         self.catalog = catalog
     }
 
-    func toggle(onOpen: @escaping @MainActor (URL) -> Void) {
+    func toggle(
+        shortcuts: [ShortcutDefinition] = [],
+        onRun: @escaping @MainActor (UUID) -> Void = { _ in },
+        onOpen: @escaping @MainActor (URL) -> Void
+    ) {
         guard !presenter.isOpen else {
             close()
             return
         }
-        let model = WebSearchModel(engine: engine(), applications: catalog.applications, options: options(), files: files)
+        let model = WebSearchModel(
+            engine: engine(), applications: catalog.applications, shortcuts: shortcuts, options: options(), files: files
+        )
         catalogUpdates = catalog.$applications.dropFirst().sink { [weak model] in model?.applications = $0 }
         let open: @MainActor (SearchResult, NSEvent.ModifierFlags) -> Void = { [weak self] result, modifiers in
             guard let self else { return }
+            // A shortcut may open another capsule, which needs the keyboard.
             close()
-            if case .calculation(let calculation) = result { copy(calculation.copied()) }
+            switch result {
+            case .calculation(let calculation): copy(calculation.copied())
+            case .conversion(let conversion): copy(conversion.copied())
+            case .shortcut(let shortcut): onRun(shortcut.id)
+            case .site, .application, .file, .web: break
+            }
             guard let url = result.url else { return }
             if modifiers.contains(.command), result.isInFinder { showInFinder(url) } else { onOpen(url) }
         }
@@ -406,10 +466,23 @@ private struct SearchResultRow: View {
         Button(action: open) {
             HStack(spacing: 10) {
                 switch result {
+                case .site(let text, let keyword, _):
+                    CapsuleChip(systemImage: "magnifyingglass", isSelected: isSelected)
+                    CapsuleLabel(title: text)
+                    kind(tr("Cerca su \(keyword.title)"))
                 case .calculation(let calculation):
                     CapsuleChip(systemImage: "equal", isSelected: isSelected)
                     CapsuleLabel(title: calculation.formatted())
                     kind(copyLabel(calculation.angle))
+                case .conversion(let conversion):
+                    CapsuleChip(systemImage: "equal", isSelected: isSelected)
+                    CapsuleLabel(title: conversion.formatted())
+                    kind(tr("Copia risultato"))
+                case .shortcut(let shortcut):
+                    CapsuleChip(systemImage: ShortcutActionChoice(shortcut.action).systemImage, isSelected: isSelected)
+                    CapsuleLabel(title: shortcut.name)
+                    CapsuleKeys(text: shortcut.hotKey.displayText)
+                        .accessibilityLabel(tr("Hotkey \(shortcut.hotKey.displayText)"))
                 case .application(let application):
                     icon(NSWorkspace.shared.icon(forFile: application.url.path))
                     CapsuleLabel(title: application.name)

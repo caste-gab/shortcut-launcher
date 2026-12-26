@@ -30,12 +30,12 @@ public struct FileConversionService: Sendable {
     }
 
     public func isSourceAvailable(_ source: URL) -> Bool {
-        isUsableSource(source)
+        Self.isUsableSource(source)
     }
 
     public func destinations(for source: URL) async -> [ConversionTarget] {
         Self.cleanupAbandonedTemporaryOutputs(in: source.deletingLastPathComponent())
-        guard isUsableSource(source) else { return [] }
+        guard Self.isUsableSource(source) else { return [] }
         var targets = Set<ConversionTarget>()
         for provider in providers {
             targets.formUnion(await provider.destinations(for: source).filter(isValid))
@@ -50,7 +50,7 @@ public struct FileConversionService: Sendable {
         progress: @escaping @Sendable (ConversionProgress) -> Void
     ) async throws -> URL {
         Self.cleanupAbandonedTemporaryOutputs(in: source.deletingLastPathComponent())
-        guard isUsableSource(source) else { throw FileConversionError.sourceUnavailable }
+        guard Self.isUsableSource(source) else { throw FileConversionError.sourceUnavailable }
         guard isValid(target) else { throw FileConversionError.invalidTarget }
         var matchingProvider: (any ConversionProvider)?
         for provider in providers where await provider.destinations(for: source).contains(target) {
@@ -61,6 +61,19 @@ public struct FileConversionService: Sendable {
             throw FileConversionError.unsupportedTarget
         }
 
+        return try await Self.write(beside: source, suffix: "-converted", fileExtension: target.fileExtension) { output in
+            try await provider.convert(source, to: target, outputURL: output, progress: progress)
+        }
+    }
+
+    /// Gives `produce` a hidden place to write to, then moves the finished file next to the original with a
+    /// free name. A failure or a cancellation leaves nothing behind.
+    static func write(
+        beside source: URL,
+        suffix: String,
+        fileExtension: String,
+        produce: (URL) async throws -> Void
+    ) async throws -> URL {
         try Task.checkCancellation()
         let processID = ProcessInfo.processInfo.processIdentifier
         let stagingDirectory = source.deletingLastPathComponent()
@@ -78,16 +91,16 @@ public struct FileConversionService: Sendable {
         try marker.write(to: stagingDirectory.appendingPathComponent(".shortcut-conversion-owner"))
         let temporaryURL = stagingDirectory.appendingPathComponent("output.partial")
 
-        try await provider.convert(source, to: target, outputURL: temporaryURL, progress: progress)
+        try await produce(temporaryURL)
         try Task.checkCancellation()
         guard isUsableSource(temporaryURL) else { throw FileConversionError.providerProducedNoOutput }
 
         let baseName = source.deletingPathExtension().lastPathComponent
         var index = 1
         while true {
-            let suffix = index == 1 ? "" : "-\(index)"
+            let number = index == 1 ? "" : "-\(index)"
             let outputURL = source.deletingLastPathComponent()
-                .appendingPathComponent("\(baseName)-converted\(suffix).\(target.fileExtension)")
+                .appendingPathComponent("\(baseName)\(suffix)\(number).\(fileExtension)")
             do {
                 try FileManager.default.moveItem(at: temporaryURL, to: outputURL)
                 return outputURL
@@ -131,7 +144,7 @@ public struct FileConversionService: Sendable {
         Darwin.kill(processID, 0) == 0 || Darwin.errno == EPERM
     }
 
-    private func isUsableSource(_ url: URL) -> Bool {
+    private static func isUsableSource(_ url: URL) -> Bool {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return false }
         return attributes[.type] as? FileAttributeType == .typeRegular
             && FileManager.default.isReadableFile(atPath: url.path)

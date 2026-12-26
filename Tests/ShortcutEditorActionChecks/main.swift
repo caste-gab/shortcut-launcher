@@ -156,6 +156,7 @@ enum ShortcutEditorActionChecks {
                 check(editor.savedName == name, "\(choice.title): the name cannot be changed")
             } else {
                 editor.target = "x"
+                editor.items = [EditorItem(.openWebsite(url: "example.com"))]
                 check(!editor.canSave, "\(choice.title): a name is still needed")
                 editor.name = "Mio nome"
                 check(editor.canSave && editor.savedName == "Mio nome", "\(choice.title): the name can be chosen")
@@ -190,6 +191,47 @@ enum ShortcutEditorActionChecks {
         check(fixed.keys.allSatisfy { editableFields($0) == 0 }, "a fixed name is shown but is not a text field")
     }
 
+    /// One shortcut that opens apps, sites, and folders.
+    static func checkSeveralThings() {
+        let editor = ShortcutEditorModel(existing: nil)
+        editor.actionChoice = .together
+        editor.name = "Lavoro"
+        check(!editor.canSave, "a group needs at least one thing")
+        editor.add([URL(fileURLWithPath: "/System/Applications/Mail.app"), URL(fileURLWithPath: "/System/Applications/Notes.app")], as: .application)
+        editor.add([URL(fileURLWithPath: "/tmp")], as: .fileOrFolder)
+        editor.addSite()
+        check(editor.items.count == 4 && !editor.canSave, "a site without an address is not finished")
+        editor.items[3].target = " example.com "
+        check(
+            editor.canSave && editor.action == .openTogether([
+                .openApplication(path: "/System/Applications/Mail.app"), .openApplication(path: "/System/Applications/Notes.app"),
+                .openItem(path: "/tmp"), .openWebsite(url: "example.com")
+            ]),
+            "apps, folders, and sites are saved in the order they were added"
+        )
+        editor.add([URL(fileURLWithPath: "/tmp")], as: .fileOrFolder)
+        check(editor.items.count == 4, "the same thing is not added twice")
+        editor.remove(editor.items[0])
+        check(editor.items.map(\.title) == ["Notes", "tmp", "example.com"], "a thing can be removed")
+
+        let action = editor.action
+        let saved = ShortcutEditorModel(existing: ShortcutDefinition(
+            name: "Lavoro", action: action, hotKey: ShortcutHotKey(keyCode: 0, modifiers: .command, keyLabel: "A")
+        ))
+        check(
+            saved.actionChoice == .together && saved.action == action && saved.canSave && ShortcutActionChoice(action) == .together,
+            "a saved group opens again with all its things"
+        )
+
+        func height(_ count: Int) -> CGFloat {
+            let editor = ShortcutEditorModel(existing: nil)
+            editor.actionChoice = .together
+            for number in 0..<count { editor.add([URL(fileURLWithPath: "/tmp/\(number)")], as: .fileOrFolder) }
+            return NSHostingView(rootView: ShortcutEditorView(editor: editor, onSave: {}, onCancel: {}).frame(width: 460)).fittingSize.height
+        }
+        check(height(3) > height(1) && height(30) == height(20) && height(30) < 760, "a long group scrolls instead of leaving the screen")
+    }
+
     /// The search action used to be called "Cerca online", then "Cerca app e web".
     static func checkFormerNames() throws {
         let folder = FileManager.default.temporaryDirectory
@@ -216,13 +258,70 @@ enum ShortcutEditorActionChecks {
         check(reopened.shortcuts == store.shortcuts, "the new name is saved")
     }
 
+    /// Images can also become smaller, or pages of one PDF.
+    static func checkImageChoices(in directory: URL) async throws {
+        func picture(_ name: String, _ width: Int, _ height: Int) throws -> URL {
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 3,
+                hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            )!
+            let url = directory.appendingPathComponent(name)
+            try bitmap.representation(using: .png, properties: [:])!.write(to: url)
+            return url
+        }
+        func loaded(_ urls: [URL]) async -> ConversionMenuModel {
+            let menu = ConversionMenuModel(sourceURLs: urls)
+            _ = await waitFor { !menu.isLoading }
+            return menu
+        }
+        let large = try picture("Grande.png", 1500, 900)
+        let small = try picture("Piccola.png", 300, 200)
+
+        let menu = await loaded([large, small])
+        check(menu.items.suffix(2) == [.sizes, .pdf] && menu.items.count == menu.destinations.count + 2, "images offer a smaller size and a PDF after the formats")
+        let screenshot = await loaded([try picture("Schermata.png", 600, 454)])
+        screenshot.choose(.sizes)
+        check(screenshot.items == [.size(320), .size(160), .back], "a small screenshot can become smaller too")
+        let icon = await loaded([try picture("Icona.png", 128, 128)])
+        check(icon.items.last == .pdf && !icon.items.contains(.sizes), "only an image as small as an icon has no smaller size")
+
+        menu.choose(.size(1280))
+        check(!menu.isConverting, "a size cannot be chosen before opening the sizes")
+        menu.choose(.sizes)
+        check(menu.items == [.size(1280), .size(640), .size(320), .back] && !menu.isConverting, "the three largest sizes that make an image smaller are offered")
+        menu.choose(.back)
+        check(menu.items.first == .format(menu.destinations[0]), "going back shows the formats again")
+        menu.choose(.sizes)
+        menu.choose(.size(640))
+        _ = await waitFor { !menu.isConverting }
+        check(
+            menu.resultURLs.map(\.lastPathComponent) == ["Grande-640px.png"] && menu.failureMessages.count == 1
+                && menu.failureMessages[0].hasPrefix("Piccola.png: "),
+            "the large image becomes smaller, and the small one says that it already is"
+        )
+        menu.choose(.back)
+        check(menu.batchSummary == nil && menu.resultURLs.isEmpty, "a new choice starts without the old message")
+        menu.choose(.pdf)
+        _ = await waitFor { !menu.isConverting }
+        check(
+            menu.resultURLs.map(\.lastPathComponent) == ["Grande-converted.pdf"] && menu.batchSummary == nil && menu.errorMessage == nil,
+            "several images become one PDF, and the menu says its name"
+        )
+
+        let text = directory.appendingPathComponent("Testo.txt")
+        try Data("testo".utf8).write(to: text)
+        let mixed = await loaded([large, text])
+        check(mixed.items.isEmpty && mixed.errorMessage != nil, "with other files among them, images have no tools")
+    }
+
     static func main() async throws {
         try checkFormerNames()
         checkFixedNames()
+        checkSeveralThings()
         checkHotKeyRecording()
         check(
-            ShortcutActionChoice.allCases.count == 7,
-            "editor offers application, website, file, browser, web search, conversion, and terminal actions"
+            ShortcutActionChoice.allCases.count == 8,
+            "editor offers application, website, file, several things, browser, web search, conversion, and terminal actions"
         )
 
         let terminalChoice = ShortcutActionChoice.allCases.first {
@@ -369,7 +468,7 @@ enum ShortcutEditorActionChecks {
         check(
             cancellationFinished
                 && cancelledMenu.progress == nil
-                && cancelledMenu.activeTarget == nil
+                && cancelledMenu.activeItem == nil
                 && cancelledCallbacks == 0,
             "cancelling the menu clears its active conversion state"
         )
@@ -564,6 +663,8 @@ enum ShortcutEditorActionChecks {
                 && batchCancellationCallbacks == 0,
             "batch cancellation preserves earlier output and skips remaining files"
         )
+
+        try await checkImageChoices(in: directory)
 
         let top = CircleMenuLayout.itemCenter(index: 0, count: 5)
         check(

@@ -1,4 +1,5 @@
 import AppKit
+import ShortcutCore
 import SwiftUI
 
 func check(_ condition: @autoclosure () -> Bool, _ message: String) {
@@ -257,10 +258,12 @@ func checkOptions() async throws {
     let suite = "SearchOptions-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
-    check(SearchOptions.value(from: defaults) == SearchOptions(calculates: true, findsFiles: false), "at first calculations are on and files are off")
+    let first = SearchOptions.value(from: defaults)
+    check(first.calculates && !first.findsFiles && first.keywords == SearchKeyword.starters, "at first calculations are on, files are off, and there are some keywords")
     defaults.set(false, forKey: SearchOptions.calculationsKey)
     defaults.set(true, forKey: SearchOptions.filesKey)
-    check(SearchOptions.value(from: defaults) == SearchOptions(calculates: false, findsFiles: true), "both choices are remembered")
+    SearchKeyword.save([], to: defaults)
+    check(SearchOptions.value(from: defaults) == SearchOptions(calculates: false, findsFiles: true), "every choice is remembered, also having no keywords")
 
     let home = try makeHome()
     defer { try? FileManager.default.removeItem(at: home) }
@@ -321,6 +324,123 @@ func checkOptions() async throws {
     check(finder.size.height < height, "then it follows them")
     finder.query = "fatt"
     check(finder.results.map(\.id) == ["/Fatture Pro.app", "web"] && finder.message == nil, "without the mark the ordinary results return")
+}
+
+/// "yt gatti" searches gatti on YouTube.
+@MainActor
+func checkKeywords() {
+    let youTube = SearchKeyword(word: "yt", name: "YouTube", address: "https://www.youtube.com/results?search_query=%s")
+    check(
+        youTube.url(for: "gatti & cani + 100%")?.absoluteString
+            == "https://www.youtube.com/results?search_query=gatti%20%26%20cani%20%2B%20100%25",
+        "the site receives exactly the words after the keyword"
+    )
+    let path = SearchKeyword(word: "d", name: "", address: "example.com/dizionario/%25s/")
+    check(
+        path.url(for: "così/no")?.absoluteString == "https://example.com/dizionario/cos%C3%AC%2Fno/" && path.title == "example.com",
+        "the address can be copied from a browser, and without a name the site is called by its address"
+    )
+    check(
+        SearchKeyword.starters.count == 3 && SearchKeyword.starters.allSatisfy { $0.url(for: "prova")?.scheme == "https" },
+        "the first keywords have a working address"
+    )
+
+    func problem(_ word: String, _ address: String, others: [SearchKeyword] = []) -> SearchKeywordError? {
+        do { _ = try SearchKeyword.checked(word: word, name: "", address: address, others: others) } catch { return error as? SearchKeywordError }
+        return nil
+    }
+    let good = "https://example.com/?q=%s"
+    check(problem("yt", good) == nil && problem(" yt ", " \(good) ") == nil, "a word and an address are enough")
+    check([" ", "due parole", "!a"].allSatisfy { problem($0, good) == .word }, "the keyword is one word, and leaves the files their mark")
+    check(problem("YT", good, others: [youTube]) == .duplicate, "a keyword belongs to one site, whatever its capitals")
+    check(problem("a", "https://example.com/") == .placeholder, "the address must say where the search goes")
+    check(
+        ["", "%s", "https://%s.example.com/", "file:///tmp/%s", "javascript:alert(%s)", "ciao %s"].allSatisfy { problem("a", $0) == .address },
+        "only the address of a site is accepted"
+    )
+
+    let model = WebSearchModel(engine: .google, applications: [], options: SearchOptions(calculates: true, keywords: [youTube]))
+    model.query = "YT gatti siamesi"
+    guard case .site(let text, let keyword, let url) = model.selected else { fatalError("FAIL: the keyword comes first") }
+    check(
+        text == "gatti siamesi" && keyword == youTube && url == youTube.url(for: "gatti siamesi") && model.results.map(\.id) == ["site", "web"],
+        "the site of the keyword comes first, and the ordinary search stays"
+    )
+    model.query = "yt 12*8"
+    check(model.results.map(\.id) == ["site", "web"], "what follows the keyword goes to the site as it is")
+    for ordinary in ["yt", "yt ", "ytong casa", "video yt gatti"] {
+        model.query = ordinary
+        check(model.results.map(\.id) == ["web"], "«\(ordinary)» is an ordinary search")
+    }
+
+    let suite = "SearchKeywords-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let list = SearchKeywordList(defaults: defaults)
+    list.beginEditing()
+    list.editor?.word = "es"
+    list.editor?.address = "example.com/?q=%s"
+    list.saveEditor()
+    check(list.editor == nil && list.keywords.count == 4 && SearchOptions.value(from: defaults).keywords == list.keywords, "a new keyword is saved")
+    list.beginEditing(list.keywords[3])
+    list.editor?.word = "yt"
+    list.saveEditor()
+    check(list.editor?.problem == .duplicate && list.keywords[3].word == "es", "a mistake is explained and nothing changes")
+    list.editor?.word = "esempio"
+    list.saveEditor()
+    check(list.keywords.map(\.word).last == "esempio" && list.keywords.count == 4, "a keyword can be changed in its place")
+    list.delete(list.keywords[0])
+    check(SearchKeywordList(defaults: defaults).keywords.map(\.word) == list.keywords.map(\.word) && list.keywords.count == 3, "a deleted keyword does not come back")
+}
+
+@MainActor
+func checkConversion() {
+    let model = WebSearchModel(engine: .google, applications: [], options: SearchOptions(calculates: true))
+    model.query = "10 km in miglia"
+    guard case .conversion(let conversion) = model.selected else { fatalError("FAIL: a conversion comes first") }
+    check(abs(conversion.value - 6.2137) < 0.001 && model.results.count == 2, "a conversion comes first, and the web search stays")
+    let off = WebSearchModel(engine: .google, applications: [])
+    off.query = "10 km in miglia"
+    check(off.results.map(\.id) == ["web"], "conversions follow the switch of the calculations")
+}
+
+/// The shortcuts of the user appear beside the apps.
+@MainActor
+func checkShortcuts() {
+    func shortcut(_ name: String, _ action: ShortcutAction, _ code: UInt16) -> ShortcutDefinition {
+        ShortcutDefinition(name: name, action: action, hotKey: ShortcutHotKey(keyCode: code, modifiers: .command, keyLabel: "A"))
+    }
+    let calculator = InstalledApplication(name: "Calculator", url: URL(fileURLWithPath: "/Calculator.app"))
+    let work = shortcut("Lavoro", .openWebsite(url: "https://example.com"), 1)
+    let same = shortcut("Calculator", .openApplication(path: "/Calculator.app"), 2)
+    let own = shortcut("Ricerca magica", .searchWeb, 3)
+    let calls = shortcut("Calcio in TV", .openWebsite(url: "https://example.com/tv"), 4)
+    let late = shortcut("Prezzi calcolati", .openWebsite(url: "https://example.com/3"), 5)
+    let shortcuts = [work, same, own, calls, late]
+    let model = WebSearchModel(engine: .google, applications: [calculator], shortcuts: shortcuts)
+    func ids(_ query: String) -> [String] { model.query = query; return model.results.map(\.id) }
+    func id(_ shortcut: ShortcutDefinition) -> String { SearchResult.shortcut(shortcut).id }
+    check(ids("lav") == [id(work), "web"], "a shortcut is found by its name")
+    check(ids("calc") == [id(calls), calculator.url.path, id(late), "web"], "shortcuts and apps are in one list, the best match first; a shortcut that only opens a listed app is not repeated")
+    check(ids("calculator") == [calculator.url.path, "web"] && ids("ricerca") == ["web"], "the search does not offer itself")
+    check(ids("example").count == 1, "the address of a shortcut does not count, or any search would show unrelated ones")
+    let many = (0..<9).map { shortcut("Prova \($0)", .convertFile, UInt16($0)) }
+    let crowded = WebSearchModel(engine: .google, applications: [], shortcuts: many)
+    crowded.query = "prova"
+    check(crowded.results.count == 6, "at most five are shown before the web search")
+
+    let area = NSScreen.main!.visibleFrame
+    var (ran, opened, panels): ([UUID], [URL], Int) = ([], [], -1)
+    let coordinator = WebSearchCoordinator(
+        pointerLocation: { CGPoint(x: area.midX, y: area.midY) }, engine: { .google }, options: { SearchOptions() },
+        catalog: ApplicationCatalog(applications: [calculator])
+    )
+    coordinator.toggle(shortcuts: shortcuts, onRun: { panels = openPanels().count; ran.append($0) }) { opened.append($0) }
+    settle()
+    (openPanels()[0].firstResponder as? NSTextView)?.insertText("lavoro", replacementRange: NSRange(location: 0, length: 0))
+    settle(0.1)
+    press(36, "\r", in: openPanels()[0])
+    check(ran == [work.id] && opened.isEmpty && panels == 0, "Return runs the shortcut once the capsule is closed")
 }
 
 /// Holding ⌘ shows an app or a file in the Finder. The keys go through the app, like real ones.
@@ -597,6 +717,9 @@ MainActor.assumeIsolated {
     checkEngines()
     do { try checkCatalog() } catch { fatalError("FAIL: \(error)") }
     checkPreference()
+    checkKeywords()
+    checkConversion()
+    checkShortcuts()
     checkCapsule()
     checkCopy()
     checkFinder()

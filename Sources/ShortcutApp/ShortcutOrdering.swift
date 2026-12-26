@@ -57,7 +57,7 @@ enum ShortcutListOrder {
 
     private func actionTypeOrder(_ action: ShortcutAction) -> Int {
         switch action {
-        case .openApplication, .openDefaultBrowser: 0
+        case .openApplication, .openTogether, .openDefaultBrowser: 0
         case .openWebsite, .searchWeb: 1
         case .openItem, .convertFile: 2
         case .runTerminalCommand: 3
