@@ -31,6 +31,15 @@ enum ConversionActivationChecks {
         )
         singleCoordinator.close()
 
+        let largeCoordinator = ConversionOverlayCoordinator(selectedFileURLs: { [source] }, size: { 1.5 })
+        largeCoordinator.chooseFileAndPresent()
+        let large = app.windows.first { $0 is ConversionOverlayWindow && $0.isVisible }
+        check(
+            large?.frame.size == CGSize(width: 1.5 * CircleMenuLayout.windowSize.width, height: 1.5 * CircleMenuLayout.windowSize.height),
+            "the size chosen in Settings applies to the conversion menu"
+        )
+        largeCoordinator.close()
+
         let coordinator = ConversionOverlayCoordinator(selectedFileURLs: { [source, secondSource] })
         defer { coordinator.close() }
         coordinator.chooseFileAndPresent()

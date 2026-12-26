@@ -10,13 +10,16 @@ final class ConversionOverlayCoordinator: NSObject, NSWindowDelegate {
     private var panel: NSOpenPanel?
 
     private let selectedFileURLs: @MainActor () -> [URL]?
+    private let size: @MainActor () -> CGFloat
 
     init(
         selectedFileURLs: @escaping @MainActor () -> [URL]? = {
             FinderSelectedFileProvider().selectedFileURLs()
-        }
+        },
+        size: @escaping @MainActor () -> CGFloat = { CapsuleSizePreference.value(from: .standard) }
     ) {
         self.selectedFileURLs = selectedFileURLs
+        self.size = size
         super.init()
     }
 
@@ -58,7 +61,7 @@ final class ConversionOverlayCoordinator: NSObject, NSWindowDelegate {
         let screen = NSScreen.screens.first { $0.frame.contains(cursor) } ?? NSScreen.main
         let visibleFrame = screen?.visibleFrame
             ?? CGRect(origin: .zero, size: CircleMenuLayout.windowSize)
-        let scale = CircleMenuLayout.scale(fitting: visibleFrame)
+        let scale = CircleMenuLayout.scale(fitting: visibleFrame, chosen: self.size())
         let size = CGSize(
             width: CircleMenuLayout.windowSize.width * scale,
             height: CircleMenuLayout.windowSize.height * scale
@@ -73,8 +76,6 @@ final class ConversionOverlayCoordinator: NSObject, NSWindowDelegate {
             onDismiss: { [weak self] in self?.close() },
             layoutScale: scale
         )
-        .scaleEffect(scale, anchor: .topLeading)
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
         let window = ConversionOverlayWindow(contentRect: CGRect(origin: origin, size: size))
         window.contentView = NSHostingView(rootView: view)
         window.delegate = self

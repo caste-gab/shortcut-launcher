@@ -41,6 +41,7 @@ final class QuickSearchModel: ObservableObject {
     private static let visibleRows = 6
 
     let shortcuts: [ShortcutDefinition]
+    let scale: CapsuleScale
     @Published private(set) var results: [ShortcutDefinition]
     @Published private(set) var selection = 0
     @Published var query = "" {
@@ -51,8 +52,9 @@ final class QuickSearchModel: ObservableObject {
         }
     }
 
-    init(shortcuts: [ShortcutDefinition]) {
+    init(shortcuts: [ShortcutDefinition], scale: CapsuleScale = CapsuleScale()) {
         self.shortcuts = shortcuts
+        self.scale = scale
         results = shortcuts
     }
 
@@ -65,16 +67,17 @@ final class QuickSearchModel: ObservableObject {
         return results.isEmpty ? tr("Nessuna shortcut trovata") : nil
     }
 
-    var size: CGSize { CGSize(width: Self.width, height: height(rows: results.count)) }
-    var largestSize: CGSize { CGSize(width: Self.width, height: height(rows: shortcuts.count)) }
+    var size: CGSize { size(rows: results.count) }
+    var largestSize: CGSize { size(rows: shortcuts.count) }
 
     func moveSelection(by offset: Int) {
         guard !results.isEmpty else { return }
         selection = (selection + offset + results.count) % results.count
     }
 
-    private func height(rows: Int) -> CGFloat {
-        CapsuleStyle.height + CGFloat(min(max(rows, 1), Self.visibleRows)) * Self.rowHeight + Self.listInset
+    private func size(rows: Int) -> CGSize {
+        let list = CGFloat(min(max(rows, 1), Self.visibleRows)) * scale(Self.rowHeight) + scale(Self.listInset)
+        return CGSize(width: scale(Self.width), height: scale(CapsuleStyle.height) + list)
     }
 }
 
@@ -82,9 +85,14 @@ final class QuickSearchModel: ObservableObject {
 @MainActor
 final class QuickSearchCoordinator {
     private let presenter: FloatingCapsulePresenter
+    private let size: @MainActor () -> CGFloat
 
-    init(pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation }) {
+    init(
+        pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },
+        size: @escaping @MainActor () -> CGFloat = { CapsuleSizePreference.value(from: .standard) }
+    ) {
         presenter = FloatingCapsulePresenter(pointerLocation: pointerLocation)
+        self.size = size
     }
 
     func toggle(shortcuts: [ShortcutDefinition], onRun: @escaping @MainActor (UUID) -> Void) {
@@ -92,7 +100,8 @@ final class QuickSearchCoordinator {
             close()
             return
         }
-        let model = QuickSearchModel(shortcuts: shortcuts)
+        let largest = QuickSearchModel(shortcuts: shortcuts).largestSize
+        let model = QuickSearchModel(shortcuts: shortcuts, scale: presenter.scale(chosen: size(), fitting: largest))
         let run: @MainActor (UUID) -> Void = { [weak self] id in
             // The shortcut may open another capsule, which needs the keyboard.
             self?.close()
@@ -128,29 +137,32 @@ struct QuickSearchView: View {
     @ObservedObject var model: QuickSearchModel
     let run: (UUID) -> Void
 
+    private var scale: CapsuleScale { model.scale }
+
     var body: some View {
         VStack(spacing: 0) {
             field
             if let message = model.message {
                 Text(message)
-                    .font(.system(size: 13))
+                    .font(.system(size: scale.font(13)))
                     .foregroundStyle(CapsuleStyle.secondaryText)
                     .frame(maxWidth: .infinity)
-                    .frame(height: QuickSearchModel.rowHeight)
+                    .frame(height: scale(QuickSearchModel.rowHeight))
             } else {
                 list
             }
             Spacer(minLength: 0)
         }
         .modifier(FloatingSearchSurface(size: model.size))
+        .environment(\.capsuleScale, scale)
     }
 
     private var field: some View {
         FloatingSearchField(label: tr("Cerca shortcut"), placeholder: tr("Cerca shortcut…"), text: $model.query)
         // Lines up with the icons of the results.
-        .padding(.leading, QuickSearchModel.listInset + QuickSearchRow.inset)
-        .padding(.trailing, 14)
-        .frame(height: CapsuleStyle.height)
+        .padding(.leading, scale(QuickSearchModel.listInset) + scale(QuickSearchRow.inset))
+        .padding(.trailing, scale(14))
+        .frame(height: scale(CapsuleStyle.height))
     }
 
     private var list: some View {
@@ -164,7 +176,7 @@ struct QuickSearchView: View {
                         .id(shortcut.id)
                     }
                 }
-                .padding(.horizontal, QuickSearchModel.listInset)
+                .padding(.horizontal, scale(QuickSearchModel.listInset))
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
@@ -172,13 +184,14 @@ struct QuickSearchView: View {
                 if let id = model.selected?.id { scroll.scrollTo(id) }
             }
         }
-        .padding(.bottom, QuickSearchModel.listInset)
+        .padding(.bottom, scale(QuickSearchModel.listInset))
     }
 }
 
 private struct QuickSearchRow: View {
     static let inset: CGFloat = 6
 
+    @Environment(\.capsuleScale) private var scale
     let shortcut: ShortcutDefinition
     let isSelected: Bool
     let run: () -> Void
@@ -191,7 +204,7 @@ private struct QuickSearchRow: View {
 
     var body: some View {
         Button(action: run) {
-            HStack(spacing: 10) {
+            HStack(spacing: scale(10)) {
                 CapsuleChip(
                     systemImage: ShortcutActionChoice(shortcut.action).systemImage,
                     isSelected: isSelected
@@ -200,8 +213,8 @@ private struct QuickSearchRow: View {
                 CapsuleKeys(text: shortcut.hotKey.displayText)
                     .accessibilityLabel(tr("Hotkey \(shortcut.hotKey.displayText)"))
             }
-            .padding(.horizontal, Self.inset)
-            .frame(height: QuickSearchModel.rowHeight)
+            .padding(.horizontal, scale(Self.inset))
+            .frame(height: scale(QuickSearchModel.rowHeight))
             .background(.white.opacity(fillOpacity), in: Capsule())
             .contentShape(Capsule())
         }

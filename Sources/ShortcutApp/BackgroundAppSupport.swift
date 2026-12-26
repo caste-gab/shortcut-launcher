@@ -21,7 +21,9 @@ enum ConversionMenuPreference {
     }
 }
 
-enum TerminalCapsulePreference {
+/// How large the user wants the floating capsules.
+enum CapsuleSizePreference {
+    /// Named after the Terminal, the first capsule with a size: another name would lose the user's choice.
     static let key = "terminalCapsuleScale"
     static let range = 0.8...2.0
 

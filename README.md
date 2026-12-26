@@ -129,11 +129,18 @@ Write a command and read its output in the same capsule. It stays in the folder 
 
 ### Settings
 
-Choose the language, the search engine, what the search finds, the keywords, the quick search hotkey, and the size of the Terminal capsule. The app can open at login and stay out of the Dock. You can also export your shortcuts to a JSON file, and import them without replacing the ones you have.
+Press `⌘,` to open them. They have four pages:
+
+| Page | What you choose |
+| --- | --- |
+| **General** | The Dock icon, opening at login, the hotkey that hides an app, the language, and your shortcuts in a JSON file, to export or import without replacing the ones you have |
+| **Capsules** | One size for the search, Terminal, and conversion, from 80% to 200%, and whether the conversion menu stays open |
+| **Search** | The quick search hotkey, the search engine, what the search finds, and the keywords |
+| **Updates** | How often to look for a new version, and the button to install it |
 
 ### Updates
 
-The app looks for a new version every day, week, or month, or only when you ask, and sends a notification when it finds one. To install it, open Settings and click **Update**: the app downloads the new version from this page, checks that the file is the published one, replaces itself, and opens again. Your shortcuts and settings stay.
+The app looks for a new version every day, week, or month, or only when you ask, and sends a notification when it finds one. To install it, open the **Updates** page of Settings and click **Update**: the app downloads the new version from this page, checks that the file is the published one, replaces itself, and opens again. Your shortcuts and settings stay.
 
 ## Good to know
 

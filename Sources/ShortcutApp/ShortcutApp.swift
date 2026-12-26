@@ -37,7 +37,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         configureStatusItem()
         model.onLanguageChange = { [weak self] in self?.updateLanguage() }
         model.onLaunchFailure = { [weak self] in self?.showMainWindow(nil) }
-        model.updateNotifications.onOpen = { [weak self] in self?.showSettings(nil) }
+        model.updateNotifications.onOpen = { [weak self] in self?.showUpdates(nil) }
         model.updateNotifications.start()
         model.updater.start()
         settingsShortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -148,7 +148,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             target: self,
             searchAction: #selector(openQuickSearch(_:)),
             runAction: #selector(launchShortcut(_:)),
-            updateAction: #selector(showSettings(_:))
+            updateAction: #selector(showUpdates(_:))
         )
     }
 
@@ -166,6 +166,11 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
 
+    @objc private func showUpdates(_ sender: Any?) {
+        model.settingsPage = .updates
+        showSettings(sender)
+    }
+
     @objc private func showSettings(_ sender: Any?) {
         if settingsWindow?.isVisible != true { model.transferSummary = nil }
         if settingsWindow == nil {
@@ -178,23 +183,38 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             window.title = tr("Impostazioni")
             window.isReleasedWhenClosed = false
             CapsuleStyle.apply(to: window)
-            // Show every section when the screen allows it; on smaller screens the settings scroll.
-            let idealHeight = NSHostingView(
-                rootView: ShortcutSettingsView(model: model).fixedSize(horizontal: false, vertical: true)
-            ).fittingSize.height
-            let availableHeight = (NSScreen.main?.visibleFrame.height ?? idealHeight) - 60
-            window.contentView = NSHostingView(rootView: ShortcutSettingsView(model: model))
-            // The content also extends below the transparent title bar.
-            let titleBarHeight = window.frame.height - window.contentLayoutRect.height
-            window.setContentSize(CGSize(
-                width: ShortcutSettingsView.width,
-                height: min(idealHeight + titleBarHeight, availableHeight)
-            ))
-            window.center()
             settingsWindow = window
+            let hostingView = NSHostingView(rootView: ShortcutSettingsView(model: model) { [weak self] height in
+                self?.fitSettings(to: height)
+            })
+            // The window follows the page by itself, keeping its title bar in place.
+            hostingView.sizingOptions = []
+            window.contentView = hostingView
+            fitSettings(to: NSHostingView(
+                rootView: ShortcutSettingsView(model: model).fixedSize(horizontal: false, vertical: true)
+            ).fittingSize.height)
+            window.center()
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    /// Shows the whole page when the screen allows it; on smaller screens, or with many keywords, it scrolls.
+    private func fitSettings(to height: CGFloat) {
+        guard let window = settingsWindow else { return }
+        let area = (window.screen ?? NSScreen.main)?.visibleFrame ?? window.frame
+        // The content also extends below the transparent title bar.
+        let titleBarHeight = window.frame.height - window.contentLayoutRect.height
+        let fitting = min(height + titleBarHeight, area.height - 60)
+        guard abs(fitting - window.frame.height) > 0.5 else { return }
+        var frame = window.frame
+        frame.origin.y = max(frame.maxY - fitting, area.minY)
+        frame.size.height = fitting
+        window.setFrame(
+            frame,
+            display: true,
+            animate: window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        )
     }
 
     func applicationShouldHandleReopen(
@@ -249,6 +269,7 @@ final class ShortcutAppModel: ObservableObject {
     @Published private(set) var loginItemNeedsApproval = SMAppService.mainApp.status == .requiresApproval
     @Published private(set) var fileAccessIsRefused = false
     private var isCheckingFileAccess = false
+    @Published var settingsPage = SettingsPage.general
     @Published var settingsError: SettingsError?
     @Published var transferSummary: String?
 

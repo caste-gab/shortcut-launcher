@@ -752,6 +752,12 @@ enum ShortcutEditorActionChecks {
             "circle menu stays full size on normal screens and scales down on small screens"
         )
         check(
+            CircleMenuLayout.scale(fitting: visibleFrame, chosen: 1.5) == 1.5
+                && CircleMenuLayout.scale(fitting: visibleFrame, chosen: 0.8) == 0.8
+                && CircleMenuLayout.scale(fitting: smallVisibleFrame, chosen: 2) == smallFrameScale,
+            "circle menu follows the chosen size as far as the screen allows"
+        )
+        check(
             fittedOrigin.x >= smallVisibleFrame.minX
                 && fittedOrigin.y >= smallVisibleFrame.minY
                 && fittedOrigin.x + fittedSize.width <= smallVisibleFrame.maxX

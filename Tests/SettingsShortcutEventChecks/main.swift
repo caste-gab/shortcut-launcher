@@ -149,16 +149,17 @@ check(
 )
 
 check(
-    TerminalCapsulePreference.value(from: defaults) == 1,
-    "terminal capsule uses the compact size by default"
+    CapsuleSizePreference.value(from: defaults) == 1,
+    "the capsules have their normal size by default"
 )
-defaults.set(1.5, forKey: TerminalCapsulePreference.key)
+// The name of the first version, when only the Terminal capsule had a size: the choice must not be lost.
+defaults.set(1.5, forKey: "terminalCapsuleScale")
 check(
-    TerminalCapsulePreference.value(from: defaults) == 1.5,
-    "terminal capsule size preference persists"
+    CapsuleSizePreference.value(from: defaults) == 1.5,
+    "the size of the capsules persists"
 )
-defaults.set(40.0, forKey: TerminalCapsulePreference.key)
+defaults.set(40.0, forKey: CapsuleSizePreference.key)
 check(
-    TerminalCapsulePreference.value(from: defaults) == TerminalCapsulePreference.range.upperBound,
-    "an out-of-range terminal capsule size is limited to the largest one"
+    CapsuleSizePreference.value(from: defaults) == CapsuleSizePreference.range.upperBound,
+    "an out-of-range size is limited to the largest one"
 )

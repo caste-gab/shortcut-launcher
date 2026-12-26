@@ -25,7 +25,6 @@
 "Apri browser" = "Apri browser";
 "Apri file/cartella" = "Apri file/cartella";
 "Apri file/cartella · %@" = "Apri file/cartella · %@";
-"Apri impostazioni" = "Apri impostazioni";
 "Apri insieme · %@" = "Apri insieme · %@";
 "Apri più cose" = "Apri più cose";
 "Apri Shortcut Launcher" = "Apri Shortcut Launcher";
@@ -42,6 +41,7 @@
 "Cambia la combinazione di tasti" = "Cambia la combinazione di tasti";
 "Cancella la ricerca" = "Cancella la ricerca";
 "Cancella la ricerca (Esc)" = "Cancella la ricerca (Esc)";
+"Capsule" = "Capsule";
 "Cartella utente" = "Cartella utente";
 "Cerca %@ nel sito, poi copia qui l’indirizzo della pagina dei risultati." = "Cerca %@ nel sito, poi copia qui l’indirizzo della pagina dei risultati.";
 "Cerca app o su %@…" = "Cerca app o su %@…";
@@ -67,7 +67,6 @@
 "Controllo in corso…" = "Controllo in corso…";
 "Conversione annullata dopo %lld di %lld file." = "Conversione annullata dopo %lld di %lld file.";
 "Conversione annullata." = "Conversione annullata.";
-"Conversione file" = "Conversione file";
 "Conversione file %lld di %lld…" = "Conversione file %lld di %lld…";
 "Converti" = "Converti";
 "Converti file" = "Converti file";
@@ -84,7 +83,6 @@
 "Crea shortcut" = "Crea shortcut";
 "Crea una shortcut" = "Crea una shortcut";
 "Creo il PDF…" = "Creo il PDF…";
-"Dimensione capsula" = "Dimensione capsula";
 "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola." = "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola.";
 "È disponibile la versione %@" = "È disponibile la versione %@";
 "È la versione più recente. Ultimo controllo: %@." = "È la versione più recente. Ultimo controllo: %@.";
@@ -110,6 +108,7 @@
 "Generali" = "Generali";
 "giorni" = "giorni";
 "giorno" = "giorno";
+"Grandezza" = "Grandezza";
 "Hotkey" = "Hotkey";
 "Hotkey %@" = "Hotkey %@";
 "Hotkey della ricerca" = "Hotkey della ricerca";
@@ -123,7 +122,6 @@
 "Il file sorgente non è più disponibile o leggibile." = "Il file sorgente non è più disponibile o leggibile.";
 "Importa…" = "Importa…";
 "Importa comandi" = "Importa comandi";
-"Importa ed esporta" = "Importa ed esporta";
 "Importa shortcut" = "Importa shortcut";
 "Importazione non riuscita" = "Importazione non riuscita";
 "Impossibile aggiornare l’avvio al login" = "Impossibile aggiornare l’avvio al login";
@@ -150,7 +148,6 @@
 "La shortcut non esiste più." = "La shortcut non esiste più.";
 "L’app controlla solo quando lo chiedi tu." = "L’app controlla solo quando lo chiedi tu.";
 "L’app verrà aperta automaticamente quando accedi a macOS." = "L’app verrà aperta automaticamente quando accedi a macOS.";
-"Le hotkey delle shortcut funzionano mentre l’app è aperta." = "Le hotkey delle shortcut funzionano mentre l’app è aperta.";
 "Le hotkey funzionano mentre l’app è aperta." = "Le hotkey funzionano mentre l’app è aperta.";
 "Le notifiche sono disattivate: attivale in Impostazioni di Sistema → Notifiche." = "Le notifiche sono disattivate: attivale in Impostazioni di Sistema → Notifiche.";
 "Le tue shortcut" = "Le tue shortcut";
@@ -158,9 +155,7 @@
 "L’immagine è già più piccola di così." = "L’immagine è già più piccola di così.";
 "L’importazione aggiunge le shortcut del file a quelle che hai già." = "L’importazione aggiunge le shortcut del file a quelle che hai già.";
 "L’indirizzo del sito non è valido." = "L’indirizzo del sito non è valido.";
-"Lingua" = "Lingua";
 "Lingua dell’app" = "Lingua dell’app";
-"Lo usano le shortcut con l’azione «Ricerca magica»." = "Lo usano le shortcut con l’azione «Ricerca magica».";
 "L’ultima versione pubblicata non ha un file da installare." = "L’ultima versione pubblicata non ha un file da installare.";
 "macOS non è riuscito ad aprire l'elemento." = "macOS non è riuscito ad aprire l'elemento.";
 "macOS non ha potuto registrare queste hotkey: %@. Prova una combinazione diversa." = "macOS non ha potuto registrare queste hotkey: %@. Prova una combinazione diversa.";
@@ -197,6 +192,7 @@
 "Novità" = "Novità";
 "Nuova parola chiave" = "Nuova parola chiave";
 "Nuova shortcut" = "Nuova shortcut";
+"Nuova versione disponibile" = "Nuova versione disponibile";
 "Ogni giorno" = "Ogni giorno";
 "Ogni mese" = "Ogni mese";
 "Ogni settimana" = "Ogni settimana";
@@ -218,6 +214,7 @@
 "Questa parola chiave è già usata." = "Questa parola chiave è già usata.";
 "Questo formato di conversione non è disponibile." = "Questo formato di conversione non è disponibile.";
 "Riavvia l’app dopo aver verificato i dati salvati." = "Riavvia l’app dopo aver verificato i dati salvati.";
+"Ricerca" = "Ricerca";
 "Ricerca magica" = "Ricerca magica";
 "Ricerca rapida" = "Ricerca rapida";
 "Riduci" = "Riduci";
@@ -244,11 +241,9 @@
 "Si apre al cursore: scrivi il nome e premi Invio." = "Si apre al cursore: scrivi il nome e premi Invio.";
 "Sito" = "Sito";
 "Spazio" = "Spazio";
-"Sposta il cursore per vedere un’anteprima." = "Sposta il cursore per vedere un’anteprima.";
 "Stesso tasto per nascondere" = "Stesso tasto per nascondere";
 "Storico della sessione" = "Storico della sessione";
 "Taglia" = "Taglia";
-"Tasti rapidi" = "Tasti rapidi";
 "Tasto %lld" = "Tasto %lld";
 "Terminato con codice %lld." = "Terminato con codice %lld.";
 "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare." = "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare.";
@@ -256,4 +251,5 @@
 "Togli" = "Togli";
 "Togli %@" = "Togli %@";
 "Unisci in un PDF" = "Unisci in un PDF";
+"Vale per la ricerca, il Terminale e la conversione. Sposta il cursore per vedere un’anteprima." = "Vale per la ricerca, il Terminale e la conversione. Sposta il cursore per vedere un’anteprima.";
 "Versione %@" = "Versione %@";

@@ -9,6 +9,9 @@ struct CircleConversionMenuView: View {
     let onDismiss: () -> Void
     let layoutScale: CGFloat
 
+    private var scale: CapsuleScale { CapsuleScale(value: layoutScale) }
+    private var center: CGPoint { CircleMenuLayout.center.scaled(by: layoutScale) }
+
     private var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
@@ -31,11 +34,15 @@ struct CircleConversionMenuView: View {
             )
 
             statusView
-                .frame(width: 380)
-                .position(x: CircleMenuLayout.center.x, y: 458)
+                .frame(width: scale(380))
+                .position(x: center.x, y: 458 * layoutScale)
                 .allowsHitTesting(false)
         }
-        .frame(width: CircleMenuLayout.windowSize.width, height: CircleMenuLayout.windowSize.height)
+        .frame(
+            width: CircleMenuLayout.windowSize.width * layoutScale,
+            height: CircleMenuLayout.windowSize.height * layoutScale
+        )
+        .environment(\.capsuleScale, scale)
         .onAppear {
             if reduceMotion {
                 model.setPresented(true)
@@ -54,22 +61,22 @@ struct CircleConversionMenuView: View {
     private var backdrop: some View {
         Color.clear
             .frame(
-                width: CircleMenuLayout.backdropDiameter,
-                height: CircleMenuLayout.backdropDiameter
+                width: scale(CircleMenuLayout.backdropDiameter),
+                height: scale(CircleMenuLayout.backdropDiameter)
             )
             .modifier(FloatingCapsuleSurface(shape: Circle()))
             .scaleEffect(model.isPresented ? 1 : 0.55)
             .opacity(model.isPresented ? 1 : 0)
-            .position(x: CircleMenuLayout.center.x, y: CircleMenuLayout.center.y)
+            .position(center)
             .allowsHitTesting(false)
     }
 
     private var centerPreview: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: scale(6)) {
             ZStack {
                 if model.sourceURLs.count > 1 {
                     Image(systemName: "doc.on.doc.fill")
-                        .font(.system(size: 42, weight: .regular))
+                        .font(.system(size: scale.font(42), weight: .regular))
                         .foregroundStyle(.white.opacity(0.9))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let thumbnail = model.thumbnail {
@@ -89,8 +96,8 @@ struct CircleConversionMenuView: View {
                         .background(CapsuleStyle.glass, in: Circle())
                 }
             }
-            .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(width: scale(64), height: scale(64))
+            .clipShape(RoundedRectangle(cornerRadius: scale(14), style: .continuous))
             .shadow(color: .black.opacity(0.22), radius: 6, x: 0, y: 3)
 
             Text(
@@ -98,13 +105,13 @@ struct CircleConversionMenuView: View {
                     ? model.sourceURL.lastPathComponent
                     : tr("\(model.sourceURLs.count) file selezionati")
             )
-                .font(.caption.weight(.medium))
+                .font(.system(size: scale.font(10), weight: .medium))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(maxWidth: 160)
+                .frame(maxWidth: scale(160))
         }
-        .position(x: CircleMenuLayout.center.x, y: CircleMenuLayout.center.y)
+        .position(center)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
@@ -136,7 +143,7 @@ struct CircleConversionMenuView: View {
                             : tr("Conversione file \(model.currentFileIndex ?? 1) di \(model.sourceURLs.count)…")
                     )
                     Text(tr("Premi Esc per annullare"))
-                        .font(.caption2)
+                        .font(.system(size: scale.font(10)))
                         .foregroundStyle(CapsuleStyle.secondaryText)
                 }
             } else if model.sourceURLs.count > 1, let summary = model.batchSummary {
@@ -144,7 +151,7 @@ struct CircleConversionMenuView: View {
                     Text(summary)
                     if !model.failureMessages.isEmpty {
                         Text(model.failureMessages.joined(separator: " · "))
-                            .font(.caption2)
+                            .font(.system(size: scale.font(10)))
                             .lineLimit(3)
                     }
                 }
@@ -175,12 +182,13 @@ struct CircleConversionMenuView: View {
                     .foregroundStyle(CapsuleStyle.secondaryText)
             }
         }
-        .font(.footnote.weight(.medium))
+        .font(.system(size: scale.font(10), weight: .medium))
         .multilineTextAlignment(.center)
         .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .modifier(FloatingCapsuleSurface(shape: Capsule()))
+        .padding(.horizontal, scale(16))
+        .padding(.vertical, scale(8))
+        // Continuous corners leave a stray vertical line at each end.
+        .modifier(FloatingCapsuleSurface(shape: Capsule(style: .circular)))
     }
 }
 
@@ -200,7 +208,8 @@ private struct CircleFormatRingView: View {
                     let position = CircleMenuLayout.itemCenter(
                         index: index,
                         count: model.items.count
-                    )
+                    ).scaled(by: layoutScale)
+                    let center = CircleMenuLayout.center.scaled(by: layoutScale)
                     let isActive = model.isConverting
                         ? model.activeItem == item
                         : hover.item == item
@@ -214,8 +223,8 @@ private struct CircleFormatRingView: View {
                         action: { model.choose(item) }
                     )
                     .position(
-                        x: model.isPresented ? position.x : CircleMenuLayout.center.x,
-                        y: model.isPresented ? position.y : CircleMenuLayout.center.y
+                        x: model.isPresented ? position.x : center.x,
+                        y: model.isPresented ? position.y : center.y
                     )
                     .scaleEffect(model.isPresented ? 1 : 0.25)
                     .opacity(model.isPresented ? 1 : 0)
@@ -229,14 +238,13 @@ private struct CircleFormatRingView: View {
                 }
             }
         }
-        .frame(width: CircleMenuLayout.windowSize.width, height: CircleMenuLayout.windowSize.height)
+        .frame(
+            width: CircleMenuLayout.windowSize.width * layoutScale,
+            height: CircleMenuLayout.windowSize.height * layoutScale
+        )
         .background {
             PointerHoverTracker { location in
-                updateHover(
-                    at: location.map {
-                        CGPoint(x: $0.x / layoutScale, y: $0.y / layoutScale)
-                    }
-                )
+                updateHover(at: location.map { $0.scaled(by: 1 / layoutScale) })
             }
         }
     }
@@ -306,6 +314,7 @@ private struct PointerHoverTracker: NSViewRepresentable {
 }
 
 private struct ConversionItemButton: View {
+    @Environment(\.capsuleScale) private var scale
     let item: ConversionMenuItem
     /// Several images become one PDF, not one each.
     let joinsFiles: Bool
@@ -317,18 +326,18 @@ private struct ConversionItemButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 7) {
+            VStack(spacing: scale(7)) {
                 icon
                     .frame(
-                        width: CircleMenuLayout.iconSize,
-                        height: CircleMenuLayout.iconSize
+                        width: scale(CircleMenuLayout.iconSize),
+                        height: scale(CircleMenuLayout.iconSize)
                     )
                     .scaleEffect(isHighlighted ? 1.12 : 1)
                     .shadow(color: .black.opacity(0.22), radius: 5, x: 0, y: 3)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: scale(12), style: .continuous)
                             .stroke(.white, lineWidth: 2)
-                            .padding(-4)
+                            .padding(-scale(4))
                             .opacity(isHighlighted ? 1 : 0)
                     }
 
@@ -337,23 +346,23 @@ private struct ConversionItemButton: View {
                         if case .fraction(let value) = progress {
                             ProgressView(value: value)
                                 .controlSize(.mini)
-                                .frame(width: 44)
+                                .frame(width: scale(44))
                         } else {
                             ProgressView()
                                 .controlSize(.mini)
                         }
                     } else {
                         Text(title)
-                            .font(.caption2.weight(.semibold))
+                            .font(.system(size: scale.font(10), weight: .semibold))
                             .foregroundStyle(isHighlighted ? CapsuleStyle.onWhite : .white)
                             .lineLimit(1)
                             .fixedSize()
-                            .padding(.horizontal, 7)
-                            .frame(height: 16)
+                            .padding(.horizontal, scale(7))
+                            .frame(height: scale(16))
                             .background(.white.opacity(isHighlighted ? 1 : 0), in: Capsule())
                     }
                 }
-                .frame(height: 14)
+                .frame(height: scale(14))
             }
             .animation(
                 NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -363,8 +372,8 @@ private struct ConversionItemButton: View {
             )
             .tint(.white)
             .frame(
-                width: CircleMenuLayout.itemSize.width,
-                height: CircleMenuLayout.itemSize.height
+                width: scale(CircleMenuLayout.itemSize.width),
+                height: scale(CircleMenuLayout.itemSize.height)
             )
             .contentShape(Rectangle())
         }
@@ -426,10 +435,10 @@ private struct ConversionItemButton: View {
 
     private func symbol(_ name: String, size: CGFloat) -> some View {
         Image(systemName: name)
-            .font(.system(size: size, weight: .medium))
+            .font(.system(size: scale.font(size), weight: .medium))
             .foregroundStyle(.white.opacity(0.92))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: scale(12), style: .continuous))
     }
 }
 

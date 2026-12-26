@@ -71,6 +71,13 @@ func checkModel() {
     model.query = "voce 7"
     check(model.selected?.name == "Voce 7", "typing selects the best result")
     check(model.size.height < tallest && model.size.width == QuickSearchModel.width, "the height follows the results, the width does not")
+    let large = QuickSearchModel(shortcuts: all, scale: CapsuleScale(value: 1.5))
+    check(large.size == CGSize(width: 510, height: 66 + 6 * 60 + 9), "every part of a larger capsule grows")
+    let fitting = CapsuleScale(chosen: 2, fitting: CGSize(width: 340, height: 370), in: CGSize(width: 1200, height: 555))
+    check(fitting.value == 1.5, "on a small screen the capsule grows only as far as it stays in view")
+    check(CapsuleScale(chosen: 0.8, fitting: CGSize(width: 340, height: 370), in: CGSize(width: 1200, height: 555)).value == 0.8, "a small capsule stays small")
+    let tiny = CapsuleScale(value: 0.8)
+    check(tiny(40) == 32 && abs(tiny.font(14) - 11.2) < 0.001 && tiny.font(11) == 10, "small text stops at 10 points, to stay readable")
     model.query = "niente"
     check(model.selected == nil && model.message == "Nessuna shortcut trovata", "no match is explained")
     model.moveSelection(by: 1)
@@ -83,13 +90,13 @@ func checkModel() {
 
 /// Where the black capsule is on the screen, without its shadow and the empty part of its window.
 @MainActor
-func capsuleFrame(in panel: NSPanel) -> CGRect {
+func capsuleFrame(in panel: NSPanel, size: CGFloat = 1) -> CGRect {
     let view = panel.contentView!
     let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
     view.cacheDisplay(in: view.bounds, to: image)
     let scale = CGFloat(image.pixelsWide) / view.bounds.width
     func isCapsule(_ x: Int, _ y: Int) -> Bool { (image.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.6 }
-    let (middle, line) = (image.pixelsWide / 2, Int((TerminalCapsuleMetrics.shadowMargin + CapsuleStyle.height / 2) * scale))
+    let (middle, line) = (image.pixelsWide / 2, Int((TerminalCapsuleMetrics.shadowMargin + size * CapsuleStyle.height / 2) * scale))
     let columns = (0..<image.pixelsWide).filter { isCapsule($0, line) }
     let rows = (0..<image.pixelsHigh).filter { isCapsule(middle, $0) }
     let size = CGSize(width: CGFloat(columns.last! - columns.first! + 1) / scale, height: CGFloat(rows.last! - rows.first! + 1) / scale)
@@ -180,6 +187,14 @@ func checkCoordinator() {
     openPanels()[0].resignKey()
     settle()
     check(openPanels().isEmpty, "clicking elsewhere closes the capsule")
+
+    let large = QuickSearchCoordinator(pointerLocation: { CGPoint(x: area.midX, y: area.midY) }, size: { 1.5 })
+    large.toggle(shortcuts: all) { _ in }
+    settle()
+    let grown = capsuleFrame(in: openPanels()[0], size: 1.5)
+    let font = (openPanels()[0].firstResponder as? NSTextView)?.font?.pointSize
+    check(abs(grown.width - 1.5 * before.width) <= 1 && abs(grown.height - 1.5 * before.height) <= 1 && font == 21, "the size chosen in Settings applies to the quick search, text included \(grown.size) \(font ?? 0)")
+    large.close()
 
     pointer = CGPoint(x: area.maxX - 1, y: area.minY + 1)
     toggle()

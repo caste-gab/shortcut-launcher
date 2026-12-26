@@ -136,12 +136,11 @@ struct TerminalCapsuleMetrics: Equatable {
     var tallestHeight: CGFloat { sessionHeight(transcriptHeight: maximumTranscriptHeight) }
 
     func scaled(_ value: CGFloat) -> CGFloat {
-        (value * scale).rounded()
+        CapsuleScale(value: scale)(value)
     }
 
-    /// Text stops shrinking at 10 points so the smallest capsule stays readable.
     func fontSize(_ value: CGFloat) -> CGFloat {
-        max(10, value * scale)
+        CapsuleScale(value: scale).font(value)
     }
 
     /// Without commands the capsule is only the bar; then it grows with the session, up to a limit.
@@ -298,7 +297,7 @@ final class TerminalCommandCapsuleCoordinator {
     private var dismissalTask: Task<Void, Never>?
 
     init(
-        scale: @escaping @MainActor () -> CGFloat = { TerminalCapsulePreference.value(from: .standard) },
+        scale: @escaping @MainActor () -> CGFloat = { CapsuleSizePreference.value(from: .standard) },
         pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },
         outputDuration: Duration = .seconds(8),
         previewDuration: Duration = .seconds(2)

@@ -25,7 +25,6 @@
 "Apri browser" = "Abrir navegador";
 "Apri file/cartella" = "Abrir archivo/carpeta";
 "Apri file/cartella · %@" = "Abrir archivo/carpeta · %@";
-"Apri impostazioni" = "Abrir ajustes";
 "Apri insieme · %@" = "Abrir a la vez · %@";
 "Apri più cose" = "Abrir varias cosas";
 "Apri Shortcut Launcher" = "Abrir Shortcut Launcher";
@@ -42,6 +41,7 @@
 "Cambia la combinazione di tasti" = "Cambiar la combinación de teclas";
 "Cancella la ricerca" = "Borrar la búsqueda";
 "Cancella la ricerca (Esc)" = "Borrar la búsqueda (Esc)";
+"Capsule" = "Cápsulas";
 "Cartella utente" = "Carpeta de usuario";
 "Cerca %@ nel sito, poi copia qui l’indirizzo della pagina dei risultati." = "Busca %@ en el sitio web y copia aquí la dirección de la página de resultados.";
 "Cerca app o su %@…" = "Buscar apps o en %@…";
@@ -67,7 +67,6 @@
 "Controllo in corso…" = "Buscando…";
 "Conversione annullata dopo %lld di %lld file." = "Conversión cancelada después de %lld de %lld archivos.";
 "Conversione annullata." = "Conversión cancelada.";
-"Conversione file" = "Conversión de archivos";
 "Conversione file %lld di %lld…" = "Convirtiendo archivo %lld de %lld…";
 "Converti" = "Convertir";
 "Converti file" = "Convertir archivos";
@@ -84,7 +83,6 @@
 "Crea shortcut" = "Crear atajo";
 "Crea una shortcut" = "Crear un atajo";
 "Creo il PDF…" = "Creando el PDF…";
-"Dimensione capsula" = "Tamaño de la cápsula";
 "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola." = "La versión %@ está disponible. Tras actualizar, la app se vuelve a abrir sola.";
 "È disponibile la versione %@" = "La versión %@ está disponible";
 "È la versione più recente. Ultimo controllo: %@." = "Es la versión más reciente. Última comprobación: %@.";
@@ -110,6 +108,7 @@
 "Generali" = "General";
 "giorni" = "días";
 "giorno" = "día";
+"Grandezza" = "Tamaño";
 "Hotkey" = "Combinación";
 "Hotkey %@" = "Combinación %@";
 "Hotkey della ricerca" = "Combinación de búsqueda";
@@ -123,7 +122,6 @@
 "Il file sorgente non è più disponibile o leggibile." = "El archivo de origen ya no está disponible o no se puede leer.";
 "Importa…" = "Importar…";
 "Importa comandi" = "Importar comandos";
-"Importa ed esporta" = "Importar y exportar";
 "Importa shortcut" = "Importar atajos";
 "Importazione non riuscita" = "No se pudo importar";
 "Impossibile aggiornare l’avvio al login" = "No se pudo cambiar la apertura al iniciar sesión";
@@ -150,7 +148,6 @@
 "La shortcut non esiste più." = "El atajo ya no existe.";
 "L’app controlla solo quando lo chiedi tu." = "La app busca solo cuando tú se lo pides.";
 "L’app verrà aperta automaticamente quando accedi a macOS." = "La app se abrirá automáticamente al iniciar sesión en macOS.";
-"Le hotkey delle shortcut funzionano mentre l’app è aperta." = "Las combinaciones funcionan mientras la app está abierta.";
 "Le hotkey funzionano mentre l’app è aperta." = "Las combinaciones funcionan mientras la app está abierta.";
 "Le notifiche sono disattivate: attivale in Impostazioni di Sistema → Notifiche." = "Las notificaciones están desactivadas: actívalas en Ajustes del Sistema → Notificaciones.";
 "Le tue shortcut" = "Tus atajos";
@@ -158,9 +155,7 @@
 "L’immagine è già più piccola di così." = "La imagen ya es más pequeña.";
 "L’importazione aggiunge le shortcut del file a quelle che hai già." = "Al importar, los atajos del archivo se añaden a los que ya tienes.";
 "L’indirizzo del sito non è valido." = "La dirección del sitio web no es válida.";
-"Lingua" = "Idioma";
 "Lingua dell’app" = "Idioma de la app";
-"Lo usano le shortcut con l’azione «Ricerca magica»." = "Lo usan los atajos con la acción «Búsqueda mágica».";
 "L’ultima versione pubblicata non ha un file da installare." = "La última versión publicada no tiene un archivo para instalar.";
 "macOS non è riuscito ad aprire l'elemento." = "macOS no pudo abrir el elemento.";
 "macOS non ha potuto registrare queste hotkey: %@. Prova una combinazione diversa." = "macOS no pudo registrar estas combinaciones: %@. Prueba con otra distinta.";
@@ -197,6 +192,7 @@
 "Novità" = "Novedades";
 "Nuova parola chiave" = "Nueva palabra clave";
 "Nuova shortcut" = "Nuevo atajo";
+"Nuova versione disponibile" = "Nueva versión disponible";
 "Ogni giorno" = "Cada día";
 "Ogni mese" = "Cada mes";
 "Ogni settimana" = "Cada semana";
@@ -218,6 +214,7 @@
 "Questa parola chiave è già usata." = "Esta palabra clave ya se usa.";
 "Questo formato di conversione non è disponibile." = "Este formato de conversión no está disponible.";
 "Riavvia l’app dopo aver verificato i dati salvati." = "Comprueba los datos guardados y vuelve a abrir la app.";
+"Ricerca" = "Búsqueda";
 "Ricerca magica" = "Búsqueda mágica";
 "Ricerca rapida" = "Búsqueda rápida";
 "Riduci" = "Reducir";
@@ -244,11 +241,9 @@
 "Si apre al cursore: scrivi il nome e premi Invio." = "Se abre en el puntero: escribe y pulsa Intro.";
 "Sito" = "Sitio web";
 "Spazio" = "Espacio";
-"Sposta il cursore per vedere un’anteprima." = "Mueve el control para ver una vista previa.";
 "Stesso tasto per nascondere" = "Misma tecla para ocultar";
 "Storico della sessione" = "Historial de la sesión";
 "Taglia" = "Cortar";
-"Tasti rapidi" = "Teclado";
 "Tasto %lld" = "Tecla %lld";
 "Terminato con codice %lld." = "Terminado con código %lld.";
 "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare." = "Mantén ⌘ ⌥ ⌃ ⇧ (una o más) y pulsa una tecla. Esc: cancelar.";
@@ -256,4 +251,5 @@
 "Togli" = "Quitar";
 "Togli %@" = "Quitar %@";
 "Unisci in un PDF" = "Unir en un PDF";
+"Vale per la ricerca, il Terminale e la conversione. Sposta il cursore per vedere un’anteprima." = "Se aplica a la búsqueda, al Terminal y a la conversión. Mueve el control para ver una vista previa.";
 "Versione %@" = "Versión %@";

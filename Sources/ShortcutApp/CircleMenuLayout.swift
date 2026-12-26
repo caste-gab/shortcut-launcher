@@ -8,10 +8,11 @@ enum CircleMenuLayout {
     static let iconSize: CGFloat = 48
     static let itemSize = CGSize(width: 72, height: 76)
 
-    static func scale(fitting visibleFrame: CGRect) -> CGFloat {
-        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return 1 }
+    /// The chosen size, as far as the whole menu fits on the screen.
+    static func scale(fitting visibleFrame: CGRect, chosen: CGFloat = 1) -> CGFloat {
+        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return chosen }
         return min(
-            1,
+            chosen,
             min(
                 visibleFrame.width / windowSize.width,
                 visibleFrame.height / windowSize.height
@@ -59,5 +60,11 @@ enum CircleMenuLayout {
         let x = min(max(cursor.x - size.width / 2, visibleFrame.minX), maxX)
         let y = min(max(cursor.y - size.height / 2, visibleFrame.minY), maxY)
         return CGPoint(x: x, y: y)
+    }
+}
+
+extension CGPoint {
+    func scaled(by scale: CGFloat) -> CGPoint {
+        CGPoint(x: x * scale, y: y * scale)
     }
 }

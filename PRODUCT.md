@@ -35,6 +35,8 @@ The app starts with no predefined shortcuts and guides the user to create the fi
 - Hotkeys are assumed to work globally while another app is active.
 - Closing all windows leaves the app running from the menu bar, with its hotkeys still registered.
 - Settings can control Dock visibility and enable launching the app at login; Dock visibility is on by default.
+- Settings are split into four pages (General, Capsules, Search, Updates), and the window takes the height of each page. A notification or menu item about a new version opens the Updates page.
+- One size, from 80% to 200%, applies to every floating capsule: quick search, Magic search, Terminal, and the conversion menu. A capsule never grows beyond the screen. The windows of the app keep their size.
 - Settings open with `⌘,`.
 - Saved shortcuts can be searched and deleted with confirmation.
 - The app is available in English, Italian, and Spanish. It follows macOS unless the user chooses a language in Settings; the change is immediate.

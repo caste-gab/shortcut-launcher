@@ -17,6 +17,16 @@ final class FloatingCapsulePresenter {
 
     var isOpen: Bool { window != nil }
 
+    /// The chosen size, as far as the screen with the pointer has room for the largest capsule.
+    func scale(chosen: CGFloat, fitting largest: CGSize) -> CapsuleScale {
+        CapsuleScale(chosen: chosen, fitting: largest, in: area(around: pointerLocation()).size)
+    }
+
+    private func area(around pointer: CGPoint) -> CGRect {
+        let screen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? NSScreen.main
+        return (screen?.visibleFrame ?? .zero).insetBy(dx: Self.edgeDistance, dy: Self.edgeDistance)
+    }
+
     /// `size` is the largest the capsule can become. Its window never changes: a window that follows the
     /// results moves in steps, and shows the content in the wrong place for a moment.
     /// `onKeyDown` returns true for the keys it used.
@@ -28,8 +38,7 @@ final class FloatingCapsulePresenter {
     ) {
         close()
         let pointer = pointerLocation()
-        let screen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? NSScreen.main
-        let area = (screen?.visibleFrame ?? .zero).insetBy(dx: Self.edgeDistance, dy: Self.edgeDistance)
+        let area = area(around: pointer)
         // The results open below the field, which stays where it is: near the bottom of the screen the
         // capsule starts higher, to leave them room.
         let top = min(max(pointer.y - Self.pointerDistance, area.minY + size.height), area.maxY)
@@ -75,10 +84,11 @@ final class FloatingCapsulePresenter {
 /// field stays at the top.
 struct FloatingSearchSurface: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.capsuleScale) private var scale
     let size: CGSize
 
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: CapsuleStyle.height / 2, style: .circular)
+        RoundedRectangle(cornerRadius: scale(CapsuleStyle.height) / 2, style: .circular)
     }
 
     func body(content: Content) -> some View {
@@ -98,23 +108,24 @@ struct FloatingSearchSurface: ViewModifier {
 struct FloatingSearchField: View {
     static let capsuleWidth: CGFloat = 340
 
+    @Environment(\.capsuleScale) private var scale
     let label: String
     let placeholder: String
     var systemImage = "magnifyingglass"
     @Binding var text: String
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: scale(10)) {
             CapsuleChip(systemImage: systemImage)
             TextField("", text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: scale.font(14), weight: .medium))
                 .foregroundStyle(.white)
                 .accessibilityLabel(label)
                 .background(alignment: .leading) {
                     if text.isEmpty {
                         Text(placeholder)
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: scale.font(14), weight: .medium))
                             .foregroundStyle(CapsuleStyle.secondaryText)
                             .lineLimit(1)
                             .accessibilityHidden(true)

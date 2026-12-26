@@ -29,13 +29,13 @@ func press(_ keyCode: UInt16, _ characters: String, in panel: NSPanel) {
 
 /// Where the black capsule is on the screen, without its shadow and the empty part of its window.
 @MainActor
-func capsuleFrame(in panel: NSPanel) -> CGRect {
+func capsuleFrame(in panel: NSPanel, size: CGFloat = 1) -> CGRect {
     let view = panel.contentView!
     let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
     view.cacheDisplay(in: view.bounds, to: image)
     let scale = CGFloat(image.pixelsWide) / view.bounds.width
     func isCapsule(_ x: Int, _ y: Int) -> Bool { (image.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.6 }
-    let (middle, line) = (image.pixelsWide / 2, Int((TerminalCapsuleMetrics.shadowMargin + CapsuleStyle.height / 2) * scale))
+    let (middle, line) = (image.pixelsWide / 2, Int((TerminalCapsuleMetrics.shadowMargin + size * CapsuleStyle.height / 2) * scale))
     let columns = (0..<image.pixelsWide).filter { isCapsule($0, line) }
     let rows = (0..<image.pixelsHigh).filter { isCapsule(middle, $0) }
     let size = CGSize(width: CGFloat(columns.last! - columns.first! + 1) / scale, height: CGFloat(rows.last! - rows.first! + 1) / scale)
@@ -631,6 +631,22 @@ func checkCapsule() {
     check(model.selection == 0, "typing again selects the best result")
     model.query = "  "
     check(model.results.isEmpty, "an empty search has no results")
+
+    let large = WebSearchCoordinator(
+        pointerLocation: { pointer }, engine: { .google }, options: { SearchOptions() }, size: { 1.5 },
+        catalog: ApplicationCatalog(applications: [calculator, calendar])
+    )
+    large.toggle { _ in }
+    settle()
+    (openPanels()[0].firstResponder as? NSTextView)?.insertText("cal", replacementRange: NSRange(location: 0, length: 0))
+    settle(0.4)
+    let grown = capsuleFrame(in: openPanels()[0], size: 1.5)
+    let font = (openPanels()[0].firstResponder as? NSTextView)?.font?.pointSize
+    check(
+        abs(grown.width - 1.5 * three.width) <= 1 && abs(grown.height - 1.5 * three.height) <= 1 && font == 21,
+        "the size chosen in Settings applies to the search, text and results included \(grown.size) \(font ?? 0)"
+    )
+    large.close()
 
     searched = []
     toggle()

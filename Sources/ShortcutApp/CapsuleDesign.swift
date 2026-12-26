@@ -35,6 +35,41 @@ enum CapsuleStyle {
     }
 }
 
+/// How much larger or smaller than normal a floating capsule is. The windows of the app keep their size.
+struct CapsuleScale: Equatable, Sendable {
+    var value: CGFloat = 1
+
+    init(value: CGFloat = 1) {
+        self.value = value
+    }
+
+    /// The chosen size, or the largest one that keeps the whole capsule in the area.
+    init(chosen: CGFloat, fitting largest: CGSize, in area: CGSize) {
+        value = min(chosen, area.width / largest.width, area.height / largest.height)
+    }
+
+    func callAsFunction(_ length: CGFloat) -> CGFloat {
+        (length * value).rounded()
+    }
+
+    /// Text stops shrinking at 10 points, so the smallest capsule stays readable.
+    func font(_ size: CGFloat) -> CGFloat {
+        max(10, size * value)
+    }
+}
+
+private struct CapsuleScaleKey: EnvironmentKey {
+    static let defaultValue = CapsuleScale()
+}
+
+extension EnvironmentValues {
+    /// Set by the floating capsules for the pieces they share with the windows.
+    var capsuleScale: CapsuleScale {
+        get { self[CapsuleScaleKey.self] }
+        set { self[CapsuleScaleKey.self] = newValue }
+    }
+}
+
 /// Black glass behind a whole window or sheet.
 struct CapsuleWindowBackground: View {
     var body: some View {
@@ -109,14 +144,15 @@ struct CapsuleRowSurface: ViewModifier {
 
 /// The round icon at the start of a capsule. White when it marks the current choice.
 struct CapsuleChip: View {
+    @Environment(\.capsuleScale) private var scale
     let systemImage: String
     var isSelected = false
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: scale.font(12), weight: .semibold))
             .foregroundStyle(isSelected ? CapsuleStyle.onWhite : .white.opacity(0.9))
-            .frame(width: CapsuleStyle.controlSize, height: CapsuleStyle.controlSize)
+            .frame(width: scale(CapsuleStyle.controlSize), height: scale(CapsuleStyle.controlSize))
             .background(.white.opacity(isSelected ? 1 : 0.1), in: Circle())
             .accessibilityHidden(true)
     }
@@ -124,22 +160,24 @@ struct CapsuleChip: View {
 
 /// A key combination, such as ⌘ ⌥ M.
 struct CapsuleKeys: View {
+    @Environment(\.capsuleScale) private var scale
     let text: String
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .font(.system(size: scale.font(11), weight: .medium, design: .monospaced))
             .foregroundStyle(.white.opacity(0.92))
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, 9)
-            .frame(height: 24)
+            .padding(.horizontal, scale(9))
+            .frame(height: scale(24))
             .background(.white.opacity(0.1), in: Capsule())
     }
 }
 
 /// Title and explanation of a capsule, on one or two levels.
 struct CapsuleLabel: View {
+    @Environment(\.capsuleScale) private var scale
     let title: String
     var detail: String?
     var detailLines: Int? = 1
@@ -147,12 +185,12 @@ struct CapsuleLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: scale.font(13), weight: .medium))
                 .foregroundStyle(.white)
                 .lineLimit(1)
             if let detail {
                 Text(detail)
-                    .font(.system(size: 11))
+                    .font(.system(size: scale.font(11)))
                     .foregroundStyle(CapsuleStyle.secondaryText)
                     .lineLimit(detailLines)
                     .fixedSize(horizontal: false, vertical: detailLines == nil)

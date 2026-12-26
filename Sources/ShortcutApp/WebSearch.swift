@@ -130,10 +130,12 @@ final class WebSearchModel: ObservableObject {
     static let listInset: CGFloat = 6
     /// The rows in sight. More files can be reached by scrolling, the other results always fit.
     private static let mostRows = 8
-    static let largestSize = CGSize(width: FloatingSearchField.capsuleWidth, height: height(rows: mostRows))
+    /// The room the capsule needs at its normal size.
+    static let largestSize = size(rows: mostRows, scale: CapsuleScale())
 
     let engine: SearchEngine
     let options: SearchOptions
+    let scale: CapsuleScale
     private let shortcuts: [ShortcutDefinition]
     private let files: FileIndex
     private var fileSearch: Task<Void, Never>?
@@ -166,12 +168,14 @@ final class WebSearchModel: ObservableObject {
         applications: [InstalledApplication],
         shortcuts: [ShortcutDefinition] = [],
         options: SearchOptions = SearchOptions(),
+        scale: CapsuleScale = CapsuleScale(),
         files: FileIndex = FileIndex()
     ) {
         self.engine = engine
         self.applications = applications
         self.shortcuts = shortcuts
         self.options = options
+        self.scale = scale
         self.files = files
     }
 
@@ -184,9 +188,8 @@ final class WebSearchModel: ObservableObject {
         results.indices.contains(selection) ? results[selection] : nil
     }
 
-    var size: CGSize {
-        CGSize(width: FloatingSearchField.capsuleWidth, height: Self.height(rows: rows))
-    }
+    var size: CGSize { Self.size(rows: rows, scale: scale) }
+    var largestSize: CGSize { Self.size(rows: Self.mostRows, scale: scale) }
 
     var selectionShowsInFinder: Bool { isCommandDown && selected?.isInFinder == true }
 
@@ -285,8 +288,9 @@ final class WebSearchModel: ObservableObject {
         rows = message == nil ? min(results.count, Self.mostRows) : 1
     }
 
-    private static func height(rows: Int) -> CGFloat {
-        CapsuleStyle.height + (rows == 0 ? 0 : CGFloat(rows) * rowHeight + listInset)
+    private static func size(rows: Int, scale: CapsuleScale) -> CGSize {
+        let list = rows == 0 ? 0 : CGFloat(rows) * scale(rowHeight) + scale(listInset)
+        return CGSize(width: scale(FloatingSearchField.capsuleWidth), height: scale(CapsuleStyle.height) + list)
     }
 }
 
@@ -318,6 +322,7 @@ final class WebSearchCoordinator {
     private let presenter: FloatingCapsulePresenter
     private let engine: @MainActor () -> SearchEngine
     private let options: @MainActor () -> SearchOptions
+    private let size: @MainActor () -> CGFloat
     private let copy: @MainActor (String) -> Void
     private let showInFinder: @MainActor (URL) -> Void
     private let catalog: ApplicationCatalog
@@ -328,6 +333,7 @@ final class WebSearchCoordinator {
         pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },
         engine: @escaping @MainActor () -> SearchEngine = { SearchEngine.value(from: .standard) },
         options: @escaping @MainActor () -> SearchOptions = { SearchOptions.value(from: .standard) },
+        size: @escaping @MainActor () -> CGFloat = { CapsuleSizePreference.value(from: .standard) },
         copy: @escaping @MainActor (String) -> Void = { text in
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
@@ -338,6 +344,7 @@ final class WebSearchCoordinator {
         presenter = FloatingCapsulePresenter(pointerLocation: pointerLocation)
         self.engine = engine
         self.options = options
+        self.size = size
         self.copy = copy
         self.showInFinder = showInFinder
         self.catalog = catalog
@@ -353,7 +360,8 @@ final class WebSearchCoordinator {
             return
         }
         let model = WebSearchModel(
-            engine: engine(), applications: catalog.applications, shortcuts: shortcuts, options: options(), files: files
+            engine: engine(), applications: catalog.applications, shortcuts: shortcuts, options: options(),
+            scale: presenter.scale(chosen: size(), fitting: WebSearchModel.largestSize), files: files
         )
         catalogUpdates = catalog.$applications.dropFirst().sink { [weak model] in model?.applications = $0 }
         let open: @MainActor (SearchResult, NSEvent.ModifierFlags) -> Void = { [weak self] result, modifiers in
@@ -370,7 +378,7 @@ final class WebSearchCoordinator {
             if modifiers.contains(.command), result.isInFinder { showInFinder(url) } else { onOpen(url) }
         }
         presenter.show(
-            size: WebSearchModel.largestSize,
+            size: model.largestSize,
             onKeyDown: { event in
                 switch event.keyCode {
                 case 125: model.moveSelection(by: 1)
@@ -394,15 +402,19 @@ struct WebSearchView: View {
     @ObservedObject var model: WebSearchModel
     let open: (SearchResult) -> Void
 
+    private var scale: CapsuleScale { model.scale }
+    /// Lines up the field with the icons of the results.
+    private var leadingInset: CGFloat { scale(WebSearchModel.listInset) + scale(SearchResultRow.inset) }
+
     var body: some View {
         VStack(spacing: 0) {
             field
             if let message = model.message {
                 Text(message.text)
-                    .font(.system(size: 13))
+                    .font(.system(size: scale.font(13)))
                     .foregroundStyle(CapsuleStyle.secondaryText)
-                    .frame(maxWidth: .infinity, minHeight: WebSearchModel.rowHeight, alignment: .leading)
-                    .padding(.leading, WebSearchModel.listInset + SearchResultRow.inset + CapsuleStyle.controlSize + 10)
+                    .frame(maxWidth: .infinity, minHeight: scale(WebSearchModel.rowHeight), alignment: .leading)
+                    .padding(.leading, leadingInset + scale(CapsuleStyle.controlSize) + scale(10))
             }
             ScrollViewReader { list in
                 ScrollView {
@@ -418,17 +430,18 @@ struct WebSearchView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, WebSearchModel.listInset)
+                    .padding(.horizontal, scale(WebSearchModel.listInset))
                 }
                 .scrollIndicators(.never)
                 .scrollBounceBehavior(.basedOnSize)
-                .padding(.bottom, model.results.isEmpty ? 0 : WebSearchModel.listInset)
+                .padding(.bottom, model.results.isEmpty ? 0 : scale(WebSearchModel.listInset))
                 .onChange(of: model.selected?.id) { _, id in
                     if let id { list.scrollTo(id) }
                 }
             }
         }
         .modifier(FloatingSearchSurface(size: model.size))
+        .environment(\.capsuleScale, scale)
     }
 
     private var field: some View {
@@ -440,16 +453,16 @@ struct WebSearchView: View {
             systemImage: model.fileQuery == nil ? "magnifyingglass" : "folder",
             text: $model.query
         )
-        // Lines up with the icons of the results.
-        .padding(.leading, WebSearchModel.listInset + SearchResultRow.inset)
-        .padding(.trailing, 14)
-        .frame(height: CapsuleStyle.height)
+        .padding(.leading, leadingInset)
+        .padding(.trailing, scale(14))
+        .frame(height: scale(CapsuleStyle.height))
     }
 }
 
 private struct SearchResultRow: View {
     static let inset: CGFloat = 6
 
+    @Environment(\.capsuleScale) private var scale
     let result: SearchResult
     let engine: SearchEngine
     let isSelected: Bool
@@ -464,7 +477,7 @@ private struct SearchResultRow: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 10) {
+            HStack(spacing: scale(10)) {
                 switch result {
                 case .site(let text, let keyword, _):
                     CapsuleChip(systemImage: "magnifyingglass", isSelected: isSelected)
@@ -492,11 +505,11 @@ private struct SearchResultRow: View {
                     // The folder tells apart files with the same name. Its end says more than its start.
                     VStack(alignment: .leading, spacing: 1) {
                         Text(file.name)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: scale.font(13), weight: .medium))
                             .foregroundStyle(.white)
                             .truncationMode(.middle)
                         Text(file.folder == FileIndex.homeName ? tr("Cartella utente") : file.folder)
-                            .font(.system(size: 11))
+                            .font(.system(size: scale.font(11)))
                             .foregroundStyle(CapsuleStyle.secondaryText)
                             .truncationMode(.head)
                     }
@@ -509,9 +522,9 @@ private struct SearchResultRow: View {
                     kind(tr("Cerca su \(engine.title)"))
                 }
             }
-            .padding(.leading, Self.inset)
-            .padding(.trailing, 12)
-            .frame(height: WebSearchModel.rowHeight)
+            .padding(.leading, scale(Self.inset))
+            .padding(.trailing, scale(12))
+            .frame(height: scale(WebSearchModel.rowHeight))
             .background(.white.opacity(fillOpacity), in: Capsule())
             .contentShape(Capsule())
         }
@@ -526,7 +539,7 @@ private struct SearchResultRow: View {
     private func icon(_ image: NSImage) -> some View {
         Image(nsImage: image)
             .resizable()
-            .frame(width: CapsuleStyle.controlSize, height: CapsuleStyle.controlSize)
+            .frame(width: scale(CapsuleStyle.controlSize), height: scale(CapsuleStyle.controlSize))
             .accessibilityHidden(true)
     }
 
@@ -540,7 +553,7 @@ private struct SearchResultRow: View {
 
     private func kind(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11))
+            .font(.system(size: scale.font(11)))
             .foregroundStyle(CapsuleStyle.secondaryText)
             .fixedSize()
     }

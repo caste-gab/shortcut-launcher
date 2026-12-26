@@ -2,7 +2,38 @@ import AppKit
 import ShortcutCore
 import SwiftUI
 
+/// The pages of the settings.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general
+    case capsules
+    case search
+    case updates
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: tr("Generali")
+        case .capsules: tr("Capsule")
+        case .search: tr("Ricerca")
+        case .updates: tr("Aggiornamenti")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general: "gearshape.fill"
+        case .capsules: "capsule.fill"
+        case .search: "magnifyingglass"
+        case .updates: "arrow.down.circle.fill"
+        }
+    }
+}
+
 struct ShortcutSettingsView: View {
+    static let width: CGFloat = 480
+    private static let pageBarHeight: CGFloat = 84
+
     @ObservedObject private var model: ShortcutAppModel
     @ObservedObject private var updater: AppUpdater
     @ObservedObject private var updateNotifications: UpdateNotifications
@@ -14,249 +45,33 @@ struct ShortcutSettingsView: View {
     @AppStorage(SearchEngine.key) private var searchEngine = SearchEngine.google
     @AppStorage(SearchOptions.calculationsKey) private var searchCalculates = true
     @AppStorage(SearchOptions.filesKey) private var searchFindsFiles = false
-    @AppStorage(TerminalCapsulePreference.key) private var terminalCapsuleScale = 1.0
+    @AppStorage(CapsuleSizePreference.key) private var capsuleSize = 1.0
+    /// Told the height that shows the whole page, every time it changes.
+    private let onHeightChange: (CGFloat) -> Void
 
-    static let width: CGFloat = 480
-
-    init(model: ShortcutAppModel) {
+    init(model: ShortcutAppModel, onHeightChange: @escaping (CGFloat) -> Void = { _ in }) {
         self.model = model
         updater = model.updater
         updateNotifications = model.updateNotifications
         searchKeywords = model.searchKeywords
+        self.onHeightChange = onHeightChange
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                section(tr("Generali")) {
-                    Toggle(isOn: $showAppInDock) {
-                        CapsuleLabel(title: tr("Mostra nel Dock"))
+        VStack(spacing: 0) {
+            pageBar
+            ScrollView {
+                page
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 20)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        onHeightChange(height + Self.pageBarHeight)
                     }
-                    .onChange(of: showAppInDock) { _, showInDock in
-                        NSApplication.shared.setActivationPolicy(
-                            DockIconPreference.activationPolicy(showInDock: showInDock)
-                        )
-                    }
-                    .modifier(SettingCapsule(systemImage: "dock.rectangle"))
-
-                    Toggle(isOn: Binding(
-                        get: { model.launchesAtLogin },
-                        set: model.setLaunchAtLogin
-                    )) {
-                        CapsuleLabel(title: tr("Avvia al login"), detail: loginDetail, detailLines: nil)
-                    }
-                    .modifier(SettingCapsule(systemImage: "power"))
-
-                    Toggle(isOn: $hotKeyHidesApp) {
-                        CapsuleLabel(
-                            title: tr("Stesso tasto per nascondere"),
-                            detail: tr("Se l’app è già davanti, la sua hotkey la nasconde."),
-                            detailLines: nil
-                        )
-                    }
-                    .modifier(SettingCapsule(systemImage: "eye.slash.fill"))
-                }
-
-                section(tr("Aggiornamenti")) {
-                    HStack(spacing: CapsuleStyle.spacing) {
-                        CapsuleLabel(
-                            title: tr("Versione \(updater.version.description)"),
-                            detail: updateDetail,
-                            detailLines: nil
-                        )
-                        if let release = updater.release {
-                            Button(tr("Novità")) { NSWorkspace.shared.open(release.page) }
-                                .buttonStyle(CapsuleButtonStyle())
-                            Button(tr("Aggiorna")) { Task { await updater.install() } }
-                                .buttonStyle(CapsuleButtonStyle(kind: .primary))
-                        } else {
-                            Button(tr("Controlla ora")) { Task { await updater.check() } }
-                                .buttonStyle(CapsuleButtonStyle())
-                        }
-                    }
-                    .disabled(updater.activity != .none)
-                    .modifier(SettingCapsule(systemImage: "arrow.down.circle.fill"))
-
-                    HStack(spacing: 10) {
-                        CapsuleLabel(
-                            title: tr("Controlla automaticamente"),
-                            detail: frequencyDetail,
-                            detailLines: nil
-                        )
-                        ChoiceMenu(
-                            label: tr("Controlla automaticamente"),
-                            selection: Binding(get: { updater.frequency }, set: model.setUpdateFrequency),
-                            choices: UpdateFrequency.allCases,
-                            title: \.title
-                        )
-                    }
-                    .modifier(SettingCapsule(systemImage: "bell.fill"))
-                }
-
-                section(tr("Lingua")) {
-                    HStack(spacing: 10) {
-                        CapsuleLabel(
-                            title: tr("Lingua dell’app"),
-                            detail: tr("I pannelli di macOS la seguono dal prossimo avvio."),
-                            detailLines: nil
-                        )
-                        ChoiceMenu(
-                            label: tr("Lingua dell’app"),
-                            selection: Binding(get: { language }, set: model.setLanguage),
-                            choices: AppLanguage.allCases,
-                            title: \.title
-                        )
-                    }
-                    .modifier(SettingCapsule(systemImage: "character.bubble.fill"))
-                }
-
-                section(tr("Ricerca rapida")) {
-                    HStack(spacing: 10) {
-                        CapsuleLabel(
-                            title: tr("Cerca e avvia una shortcut"),
-                            detail: model.quickSearchIsActive
-                                ? tr("Si apre al cursore: scrivi il nome e premi Invio.")
-                                : tr("Questa hotkey è già usata: scegline un’altra."),
-                            detailLines: nil
-                        )
-                        HotKeyButton(
-                            name: tr("Hotkey della ricerca"),
-                            hotKey: model.quickSearchHotKey,
-                            recorder: model.quickSearchRecorder,
-                            record: model.recordQuickSearchHotKey
-                        )
-                    }
-                    .modifier(SettingCapsule(systemImage: "magnifyingglass"))
-                }
-
-                section(tr("Ricerca magica")) {
-                    HStack(spacing: 10) {
-                        CapsuleLabel(
-                            title: tr("Motore di ricerca"),
-                            detail: tr("Lo usano le shortcut con l’azione «Ricerca magica»."),
-                            detailLines: nil
-                        )
-                        ChoiceMenu(
-                            label: tr("Motore di ricerca"),
-                            selection: $searchEngine,
-                            choices: SearchEngine.allCases,
-                            title: \.title
-                        )
-                    }
-                    .modifier(SettingCapsule(systemImage: "globe"))
-
-                    Toggle(isOn: $searchCalculates) {
-                        CapsuleLabel(
-                            title: tr("Calcoli e unità di misura"),
-                            detail: tr("Scrivi 12*8, √16, 15% di 80 o 10 km in miglia. Invio copia il risultato."),
-                            detailLines: nil
-                        )
-                    }
-                    .modifier(SettingCapsule(systemImage: "function"))
-
-                    Toggle(isOn: Binding(get: { searchFindsFiles }, set: model.setSearchFindsFiles)) {
-                        CapsuleLabel(title: tr("File e cartelle"), detail: filesDetail, detailLines: nil)
-                    }
-                    .modifier(SettingCapsule(systemImage: "folder.fill"))
-                }
-
-                section(tr("Parole chiave")) {
-                    HStack(spacing: 10) {
-                        CapsuleLabel(
-                            title: tr("Cerca in un sito"),
-                            detail: tr("Nella ricerca magica scrivi la parola e poi cosa cercare, per esempio yt gatti."),
-                            detailLines: nil
-                        )
-                        Button(tr("Aggiungi")) { searchKeywords.beginEditing() }
-                            .buttonStyle(CapsuleButtonStyle())
-                    }
-                    .modifier(SettingCapsule(systemImage: "text.magnifyingglass"))
-
-                    ForEach(searchKeywords.keywords) { keyword in
-                        HStack(spacing: 2) {
-                            CapsuleLabel(title: keyword.word, detail: tr("Cerca su \(keyword.title)"))
-                            Button { searchKeywords.beginEditing(keyword) } label: { Image(systemName: "pencil") }
-                                .help(tr("Modifica \(keyword.word)"))
-                                .accessibilityLabel(tr("Modifica \(keyword.word)"))
-                            Button { searchKeywords.delete(keyword) } label: { Image(systemName: "trash") }
-                                .help(tr("Elimina \(keyword.word)"))
-                                .accessibilityLabel(tr("Elimina \(keyword.word)"))
-                        }
-                        .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
-                        .modifier(SettingCapsule(systemImage: "link"))
-                    }
-                }
-
-                section(tr("Conversione file")) {
-                    Toggle(isOn: $keepConversionMenuOpen) {
-                        CapsuleLabel(
-                            title: tr("Mantieni aperto il menu dopo la conversione"),
-                            detail: tr("Se disattivato, il menu si chiude dopo la prima conversione riuscita."),
-                            detailLines: nil
-                        )
-                    }
-                    .modifier(SettingCapsule(systemImage: "arrow.triangle.2.circlepath"))
-                }
-
-                section(tr("Comando Terminale")) {
-                    HStack(spacing: 10) {
-                        CapsuleLabel(
-                            title: tr("Dimensione capsula"),
-                            detail: tr("Sposta il cursore per vedere un’anteprima."),
-                            detailLines: nil
-                        )
-                        Slider(value: $terminalCapsuleScale, in: TerminalCapsulePreference.range, step: 0.1)
-                            .labelsHidden()
-                            .frame(width: 130)
-                            .accessibilityLabel(tr("Dimensione capsula"))
-                            .accessibilityValue(terminalCapsulePercentage)
-                        Text(terminalCapsulePercentage)
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.white)
-                            .frame(width: 40, alignment: .trailing)
-                    }
-                    .onChange(of: terminalCapsuleScale) { _, _ in
-                        model.terminalCapsule.previewSize()
-                    }
-                    .modifier(SettingCapsule(systemImage: "terminal.fill"))
-                }
-
-                section(tr("Importa ed esporta")) {
-                    HStack(spacing: CapsuleStyle.spacing) {
-                        CapsuleLabel(
-                            title: tr("Le tue shortcut"),
-                            detail: model.transferSummary
-                                ?? tr("L’importazione aggiunge le shortcut del file a quelle che hai già."),
-                            detailLines: nil
-                        )
-                        Button(tr("Importa…"), action: model.importShortcuts)
-                            .accessibilityLabel(tr("Importa shortcut"))
-                        Button(tr("Esporta…"), action: model.exportShortcuts)
-                            .accessibilityLabel(tr("Esporta shortcut"))
-                    }
-                    .buttonStyle(CapsuleButtonStyle())
-                    .disabled(model.store == nil)
-                    .modifier(SettingCapsule(systemImage: "arrow.up.arrow.down"))
-                }
-
-                section(tr("Tasti rapidi")) {
-                    HStack(spacing: 10) {
-                        CapsuleLabel(
-                            title: tr("Apri impostazioni"),
-                            detail: tr("Le hotkey delle shortcut funzionano mentre l’app è aperta."),
-                            detailLines: nil
-                        )
-                        CapsuleKeys(text: "⌘ ,")
-                    }
-                    .accessibilityElement(children: .combine)
-                    .modifier(SettingCapsule(systemImage: "keyboard.fill"))
-                }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 20)
+            .scrollBounceBehavior(.basedOnSize)
+            // Every page starts from its top.
+            .id(model.settingsPage)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .toggleStyle(.switch)
         .tint(.green)
         .frame(width: Self.width)
@@ -281,6 +96,243 @@ struct ShortcutSettingsView: View {
             Text(model.settingsError?.message ?? "")
         }
     }
+
+    private var pageBar: some View {
+        HStack(spacing: CapsuleStyle.spacing) {
+            ForEach(SettingsPage.allCases) { page in
+                PageButton(
+                    page: page,
+                    isSelected: page == model.settingsPage,
+                    hasNews: page == .updates && updater.release != nil
+                ) {
+                    model.settingsPage = page
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(height: Self.pageBarHeight, alignment: .top)
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        switch model.settingsPage {
+        case .general: rows { general }
+        case .capsules: rows { capsules }
+        case .search: search
+        case .updates: rows { updates }
+        }
+    }
+
+    // MARK: Pages
+
+    @ViewBuilder
+    private var general: some View {
+        Toggle(isOn: $showAppInDock) {
+            CapsuleLabel(title: tr("Mostra nel Dock"))
+        }
+        .onChange(of: showAppInDock) { _, showInDock in
+            NSApplication.shared.setActivationPolicy(
+                DockIconPreference.activationPolicy(showInDock: showInDock)
+            )
+        }
+        .modifier(SettingCapsule(systemImage: "dock.rectangle"))
+
+        Toggle(isOn: Binding(get: { model.launchesAtLogin }, set: model.setLaunchAtLogin)) {
+            CapsuleLabel(title: tr("Avvia al login"), detail: loginDetail, detailLines: nil)
+        }
+        .modifier(SettingCapsule(systemImage: "power"))
+
+        Toggle(isOn: $hotKeyHidesApp) {
+            CapsuleLabel(
+                title: tr("Stesso tasto per nascondere"),
+                detail: tr("Se l’app è già davanti, la sua hotkey la nasconde."),
+                detailLines: nil
+            )
+        }
+        .modifier(SettingCapsule(systemImage: "eye.slash.fill"))
+
+        HStack(spacing: 10) {
+            CapsuleLabel(
+                title: tr("Lingua dell’app"),
+                detail: tr("I pannelli di macOS la seguono dal prossimo avvio."),
+                detailLines: nil
+            )
+            ChoiceMenu(
+                label: tr("Lingua dell’app"),
+                selection: Binding(get: { language }, set: model.setLanguage),
+                choices: AppLanguage.allCases,
+                title: \.title
+            )
+        }
+        .modifier(SettingCapsule(systemImage: "character.bubble.fill"))
+
+        HStack(spacing: CapsuleStyle.spacing) {
+            CapsuleLabel(
+                title: tr("Le tue shortcut"),
+                detail: model.transferSummary
+                    ?? tr("L’importazione aggiunge le shortcut del file a quelle che hai già."),
+                detailLines: nil
+            )
+            Button(tr("Importa…"), action: model.importShortcuts)
+                .accessibilityLabel(tr("Importa shortcut"))
+            Button(tr("Esporta…"), action: model.exportShortcuts)
+                .accessibilityLabel(tr("Esporta shortcut"))
+        }
+        .buttonStyle(CapsuleButtonStyle())
+        .disabled(model.store == nil)
+        .modifier(SettingCapsule(systemImage: "arrow.up.arrow.down"))
+    }
+
+    @ViewBuilder
+    private var capsules: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CapsuleLabel(
+                title: tr("Grandezza"),
+                detail: tr("Vale per la ricerca, il Terminale e la conversione. Sposta il cursore per vedere un’anteprima."),
+                detailLines: nil
+            )
+            HStack(spacing: 10) {
+                Slider(value: $capsuleSize, in: CapsuleSizePreference.range, step: 0.1)
+                    .labelsHidden()
+                    .accessibilityLabel(tr("Grandezza"))
+                    .accessibilityValue(capsulePercentage)
+                Text(capsulePercentage)
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .frame(width: 40, alignment: .trailing)
+            }
+            .padding(.bottom, 4)
+        }
+        .onChange(of: capsuleSize) { _, _ in
+            model.terminalCapsule.previewSize()
+        }
+        .modifier(SettingCapsule(systemImage: "arrow.up.left.and.arrow.down.right"))
+
+        Toggle(isOn: $keepConversionMenuOpen) {
+            CapsuleLabel(
+                title: tr("Mantieni aperto il menu dopo la conversione"),
+                detail: tr("Se disattivato, il menu si chiude dopo la prima conversione riuscita."),
+                detailLines: nil
+            )
+        }
+        .modifier(SettingCapsule(systemImage: "arrow.triangle.2.circlepath"))
+    }
+
+    private var search: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            section(tr("Ricerca rapida")) {
+                HStack(spacing: 10) {
+                    CapsuleLabel(
+                        title: tr("Cerca e avvia una shortcut"),
+                        detail: model.quickSearchIsActive
+                            ? tr("Si apre al cursore: scrivi il nome e premi Invio.")
+                            : tr("Questa hotkey è già usata: scegline un’altra."),
+                        detailLines: nil
+                    )
+                    HotKeyButton(
+                        name: tr("Hotkey della ricerca"),
+                        hotKey: model.quickSearchHotKey,
+                        recorder: model.quickSearchRecorder,
+                        record: model.recordQuickSearchHotKey
+                    )
+                }
+                .modifier(SettingCapsule(systemImage: "keyboard.fill"))
+            }
+
+            section(tr("Ricerca magica")) {
+                HStack(spacing: 10) {
+                    CapsuleLabel(title: tr("Motore di ricerca"))
+                    ChoiceMenu(
+                        label: tr("Motore di ricerca"),
+                        selection: $searchEngine,
+                        choices: SearchEngine.allCases,
+                        title: \.title
+                    )
+                }
+                .modifier(SettingCapsule(systemImage: "globe"))
+
+                Toggle(isOn: $searchCalculates) {
+                    CapsuleLabel(
+                        title: tr("Calcoli e unità di misura"),
+                        detail: tr("Scrivi 12*8, √16, 15% di 80 o 10 km in miglia. Invio copia il risultato."),
+                        detailLines: nil
+                    )
+                }
+                .modifier(SettingCapsule(systemImage: "function"))
+
+                Toggle(isOn: Binding(get: { searchFindsFiles }, set: model.setSearchFindsFiles)) {
+                    CapsuleLabel(title: tr("File e cartelle"), detail: filesDetail, detailLines: nil)
+                }
+                .modifier(SettingCapsule(systemImage: "folder.fill"))
+            }
+
+            section(tr("Parole chiave")) {
+                HStack(spacing: 10) {
+                    CapsuleLabel(
+                        title: tr("Cerca in un sito"),
+                        detail: tr("Nella ricerca magica scrivi la parola e poi cosa cercare, per esempio yt gatti."),
+                        detailLines: nil
+                    )
+                    Button(tr("Aggiungi")) { searchKeywords.beginEditing() }
+                        .buttonStyle(CapsuleButtonStyle())
+                }
+                .modifier(SettingCapsule(systemImage: "text.magnifyingglass"))
+
+                ForEach(searchKeywords.keywords) { keyword in
+                    HStack(spacing: 2) {
+                        CapsuleLabel(title: keyword.word, detail: tr("Cerca su \(keyword.title)"))
+                        Button { searchKeywords.beginEditing(keyword) } label: { Image(systemName: "pencil") }
+                            .help(tr("Modifica \(keyword.word)"))
+                            .accessibilityLabel(tr("Modifica \(keyword.word)"))
+                        Button { searchKeywords.delete(keyword) } label: { Image(systemName: "trash") }
+                            .help(tr("Elimina \(keyword.word)"))
+                            .accessibilityLabel(tr("Elimina \(keyword.word)"))
+                    }
+                    .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
+                    .modifier(SettingCapsule(systemImage: "link"))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var updates: some View {
+        HStack(spacing: CapsuleStyle.spacing) {
+            CapsuleLabel(
+                title: tr("Versione \(updater.version.description)"),
+                detail: updateDetail,
+                detailLines: nil
+            )
+            if let release = updater.release {
+                Button(tr("Novità")) { NSWorkspace.shared.open(release.page) }
+                    .buttonStyle(CapsuleButtonStyle())
+                Button(tr("Aggiorna")) { Task { await updater.install() } }
+                    .buttonStyle(CapsuleButtonStyle(kind: .primary))
+            } else {
+                Button(tr("Controlla ora")) { Task { await updater.check() } }
+                    .buttonStyle(CapsuleButtonStyle())
+            }
+        }
+        .disabled(updater.activity != .none)
+        .modifier(SettingCapsule(systemImage: "arrow.down.circle.fill"))
+
+        HStack(spacing: 10) {
+            CapsuleLabel(
+                title: tr("Controlla automaticamente"),
+                detail: frequencyDetail,
+                detailLines: nil
+            )
+            ChoiceMenu(
+                label: tr("Controlla automaticamente"),
+                selection: Binding(get: { updater.frequency }, set: model.setUpdateFrequency),
+                choices: UpdateFrequency.allCases,
+                title: \.title
+            )
+        }
+        .modifier(SettingCapsule(systemImage: "bell.fill"))
+    }
+
+    // MARK: Texts
 
     private var updateDetail: String {
         switch updater.activity {
@@ -325,6 +377,12 @@ struct ShortcutSettingsView: View {
         }
     }
 
+    private var capsulePercentage: String {
+        "\(Int((capsuleSize * 100).rounded()))%"
+    }
+
+    // MARK: Layout
+
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: CapsuleStyle.spacing) {
             Text(title)
@@ -336,8 +394,53 @@ struct ShortcutSettingsView: View {
         }
     }
 
-    private var terminalCapsulePercentage: String {
-        "\(Int((terminalCapsuleScale * 100).rounded()))%"
+    private func rows(@ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: CapsuleStyle.spacing, content: content)
+    }
+}
+
+/// One page of the settings, with its icon above its name.
+private struct PageButton: View {
+    let page: SettingsPage
+    let isSelected: Bool
+    /// A dot, when the page has something new to say.
+    let hasNews: Bool
+    let action: () -> Void
+    @StateObject private var hover = CapsuleHover()
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 20, style: .continuous) }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                CapsuleChip(systemImage: page.systemImage, isSelected: isSelected)
+                    .overlay(alignment: .topTrailing) {
+                        if hasNews {
+                            Circle()
+                                .fill(.green)
+                                .frame(width: 9, height: 9)
+                                .offset(x: 2, y: -1)
+                        }
+                    }
+                Text(page.title)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? .white : CapsuleStyle.secondaryText)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 64)
+            .background(
+                .white.opacity(isSelected ? CapsuleStyle.hoverFillOpacity : hover.isInside ? CapsuleStyle.fillOpacity : 0),
+                in: shape
+            )
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .contentShape(.focusEffect, shape)
+        .onHover { hover.isInside = $0 }
+        .accessibilityLabel(page.title)
+        .accessibilityValue(hasNews ? tr("Nuova versione disponibile") : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
