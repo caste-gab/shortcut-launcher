@@ -5,7 +5,7 @@ import SwiftUI
 /// The pages of the settings.
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general
-    case capsules
+    case appearance
     case search
     case updates
 
@@ -14,7 +14,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: tr("Generali")
-        case .capsules: tr("Capsule")
+        case .appearance: tr("Aspetto")
         case .search: tr("Ricerca")
         case .updates: tr("Aggiornamenti")
         }
@@ -23,9 +23,18 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .general: "gearshape.fill"
-        case .capsules: "capsule.fill"
+        case .appearance: "paintpalette.fill"
         case .search: "magnifyingglass"
         case .updates: "arrow.down.circle.fill"
+        }
+    }
+
+    var color: CapsuleColor {
+        switch self {
+        case .general: .sun
+        case .appearance: .leaf
+        case .search: .pink
+        case .updates: .coral
         }
     }
 }
@@ -47,6 +56,8 @@ struct ShortcutSettingsView: View {
     @AppStorage(SearchOptions.timersKey) private var searchStartsTimers = true
     @AppStorage(TimerSound.key) private var timerSound = TimerSound.value(from: .standard)
     @AppStorage(SearchOptions.filesKey) private var searchFindsFiles = false
+    @AppStorage(AppLook.key) private var look = AppLook.initial
+    @AppStorage(Motion.key) private var isAnimated = true
     @AppStorage(CapsuleSizePreference.key) private var capsuleSize = 1.0
     /// Told the height that shows the whole page, every time it changes.
     private let onHeightChange: (CGFloat) -> Void
@@ -77,14 +88,15 @@ struct ShortcutSettingsView: View {
         .toggleStyle(.switch)
         .tint(.green)
         .frame(width: Self.width)
-        .background(CapsuleWindowBackground())
+        .capsuleWindow(model.settingsPage.color)
         .sheet(item: $searchKeywords.editor) { editor in
             SearchKeywordEditorView(
                 editor: editor,
                 onSave: searchKeywords.saveEditor,
                 onCancel: { searchKeywords.editor = nil }
             )
-            .presentationBackground { CapsuleWindowBackground() }
+            .capsuleWindow(.sky)
+            .presentationBackground { CapsuleWindowBackground(color: .sky) }
         }
         .alert(
             model.settingsError?.title ?? "",
@@ -119,7 +131,7 @@ struct ShortcutSettingsView: View {
     private var page: some View {
         switch model.settingsPage {
         case .general: rows { general }
-        case .capsules: rows { capsules }
+        case .appearance: rows { appearance }
         case .search: search
         case .updates: rows { updates }
         }
@@ -137,12 +149,12 @@ struct ShortcutSettingsView: View {
                 DockIconPreference.activationPolicy(showInDock: showInDock)
             )
         }
-        .modifier(SettingCapsule(systemImage: "dock.rectangle"))
+        .modifier(SettingCapsule(systemImage: "dock.rectangle", color: .sky))
 
         Toggle(isOn: Binding(get: { model.launchesAtLogin }, set: model.setLaunchAtLogin)) {
             CapsuleLabel(title: tr("Avvia al login"), detail: loginDetail, detailLines: nil)
         }
-        .modifier(SettingCapsule(systemImage: "power"))
+        .modifier(SettingCapsule(systemImage: "power", color: .sun))
 
         Toggle(isOn: $hotKeyHidesApp) {
             CapsuleLabel(
@@ -151,7 +163,7 @@ struct ShortcutSettingsView: View {
                 detailLines: nil
             )
         }
-        .modifier(SettingCapsule(systemImage: "eye.slash.fill"))
+        .modifier(SettingCapsule(systemImage: "eye.slash.fill", color: .pink))
 
         HStack(spacing: 10) {
             CapsuleLabel(
@@ -166,7 +178,7 @@ struct ShortcutSettingsView: View {
                 title: \.title
             )
         }
-        .modifier(SettingCapsule(systemImage: "character.bubble.fill"))
+        .modifier(SettingCapsule(systemImage: "character.bubble.fill", color: .leaf))
 
         HStack(spacing: CapsuleStyle.spacing) {
             CapsuleLabel(
@@ -182,11 +194,13 @@ struct ShortcutSettingsView: View {
         }
         .buttonStyle(CapsuleButtonStyle())
         .disabled(model.store == nil)
-        .modifier(SettingCapsule(systemImage: "arrow.up.arrow.down"))
+        .modifier(SettingCapsule(systemImage: "arrow.up.arrow.down", color: .coral))
     }
 
     @ViewBuilder
-    private var capsules: some View {
+    private var appearance: some View {
+        lookAndMotion
+
         VStack(alignment: .leading, spacing: 6) {
             CapsuleLabel(
                 title: tr("Grandezza"),
@@ -208,7 +222,7 @@ struct ShortcutSettingsView: View {
         .onChange(of: capsuleSize) { _, _ in
             model.terminalCapsule.previewSize()
         }
-        .modifier(SettingCapsule(systemImage: "arrow.up.left.and.arrow.down.right"))
+        .modifier(SettingCapsule(systemImage: "arrow.up.left.and.arrow.down.right", color: .sky))
 
         Toggle(isOn: $keepConversionMenuOpen) {
             CapsuleLabel(
@@ -217,7 +231,30 @@ struct ShortcutSettingsView: View {
                 detailLines: nil
             )
         }
-        .modifier(SettingCapsule(systemImage: "arrow.triangle.2.circlepath"))
+        .modifier(SettingCapsule(systemImage: "arrow.triangle.2.circlepath", color: .coral))
+    }
+
+    @ViewBuilder
+    private var lookAndMotion: some View {
+        HStack(spacing: 10) {
+            CapsuleLabel(
+                title: tr("Colori"),
+                detail: tr("Nelle finestre, solo nelle icone, o tutto scuro."),
+                detailLines: nil
+            )
+            ChoiceMenu(
+                label: tr("Colori"),
+                selection: Binding(get: { look }, set: model.setLook),
+                choices: AppLook.allCases,
+                title: \.title
+            )
+        }
+        .modifier(SettingCapsule(systemImage: "paintpalette.fill", color: .pink))
+
+        Toggle(isOn: $isAnimated) {
+            CapsuleLabel(title: tr("Animazioni"), detail: motionDetail, detailLines: nil)
+        }
+        .modifier(SettingCapsule(systemImage: "sparkles", color: .sun))
     }
 
     private var search: some View {
@@ -238,7 +275,7 @@ struct ShortcutSettingsView: View {
                         record: model.recordQuickSearchHotKey
                     )
                 }
-                .modifier(SettingCapsule(systemImage: "keyboard.fill"))
+                .modifier(SettingCapsule(systemImage: "keyboard.fill", color: .sky))
             }
 
             section(tr("Ricerca magica")) {
@@ -251,7 +288,7 @@ struct ShortcutSettingsView: View {
                         title: \.title
                     )
                 }
-                .modifier(SettingCapsule(systemImage: "globe"))
+                .modifier(SettingCapsule(systemImage: "globe", color: .sky))
 
                 Toggle(isOn: $searchCalculates) {
                     CapsuleLabel(
@@ -260,12 +297,12 @@ struct ShortcutSettingsView: View {
                         detailLines: nil
                     )
                 }
-                .modifier(SettingCapsule(systemImage: "function"))
+                .modifier(SettingCapsule(systemImage: "function", color: .sun))
 
                 Toggle(isOn: Binding(get: { searchFindsFiles }, set: model.setSearchFindsFiles)) {
                     CapsuleLabel(title: tr("File e cartelle"), detail: filesDetail, detailLines: nil)
                 }
-                .modifier(SettingCapsule(systemImage: "folder.fill"))
+                .modifier(SettingCapsule(systemImage: "folder.fill", color: .sun))
             }
 
             section(tr("Timer")) {
@@ -276,7 +313,7 @@ struct ShortcutSettingsView: View {
                         detailLines: nil
                     )
                 }
-                .modifier(SettingCapsule(systemImage: "timer"))
+                .modifier(SettingCapsule(systemImage: "timer", color: .coral))
 
                 HStack(spacing: CapsuleStyle.spacing) {
                     CapsuleLabel(
@@ -299,7 +336,7 @@ struct ShortcutSettingsView: View {
                         title: TimerSound.title
                     )
                 }
-                .modifier(SettingCapsule(systemImage: "bell.fill"))
+                .modifier(SettingCapsule(systemImage: "bell.fill", color: .coral))
             }
 
             section(tr("Parole chiave")) {
@@ -312,7 +349,7 @@ struct ShortcutSettingsView: View {
                     Button(tr("Aggiungi")) { searchKeywords.beginEditing() }
                         .buttonStyle(CapsuleButtonStyle())
                 }
-                .modifier(SettingCapsule(systemImage: "text.magnifyingglass"))
+                .modifier(SettingCapsule(systemImage: "text.magnifyingglass", color: .pink))
 
                 ForEach(searchKeywords.keywords) { keyword in
                     HStack(spacing: 2) {
@@ -325,7 +362,7 @@ struct ShortcutSettingsView: View {
                             .accessibilityLabel(tr("Elimina \(keyword.word)"))
                     }
                     .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
-                    .modifier(SettingCapsule(systemImage: "link"))
+                    .modifier(SettingCapsule(systemImage: "link", color: .leaf))
                 }
             }
         }
@@ -350,7 +387,7 @@ struct ShortcutSettingsView: View {
             }
         }
         .disabled(updater.activity != .none)
-        .modifier(SettingCapsule(systemImage: "arrow.down.circle.fill"))
+        .modifier(SettingCapsule(systemImage: "arrow.down.circle.fill", color: .leaf))
 
         HStack(spacing: 10) {
             CapsuleLabel(
@@ -365,7 +402,7 @@ struct ShortcutSettingsView: View {
                 title: \.title
             )
         }
-        .modifier(SettingCapsule(systemImage: "bell.fill"))
+        .modifier(SettingCapsule(systemImage: "bell.fill", color: .sky))
     }
 
     // MARK: Texts
@@ -413,6 +450,12 @@ struct ShortcutSettingsView: View {
         }
     }
 
+    private var motionDetail: String {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            ? tr("Restano ferme: nelle Impostazioni di Sistema è attivo «Riduci movimento».")
+            : tr("Capsule che rimbalzano, tasti che si abbassano, timer che dondolano.")
+    }
+
     private var capsulePercentage: String {
         "\(Int((capsuleSize * 100).rounded()))%"
     }
@@ -423,7 +466,7 @@ struct ShortcutSettingsView: View {
         VStack(alignment: .leading, spacing: CapsuleStyle.spacing) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(WindowText())
                 .padding(.leading, 4)
                 .accessibilityAddTraits(.isHeader)
             content()
@@ -442,14 +485,21 @@ private struct PageButton: View {
     /// A dot, when the page has something new to say.
     let hasNews: Bool
     let action: () -> Void
+    @Environment(\.isOnColor) private var isOnColor
     @StateObject private var hover = CapsuleHover()
+
+    private var fill: Color {
+        if isOnColor { return isSelected ? Color(white: 0.03) : .black.opacity(hover.isInside ? 0.1 : 0) }
+        return .white.opacity(isSelected ? CapsuleStyle.hoverFillOpacity : hover.isInside ? CapsuleStyle.fillOpacity : 0)
+    }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 20, style: .continuous) }
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                CapsuleChip(systemImage: page.systemImage, isSelected: isSelected)
+                // On a bright window the color of a page could be the one behind it.
+                CapsuleChip(systemImage: page.systemImage, color: page.color, isSelected: isSelected || isOnColor)
                     .overlay(alignment: .topTrailing) {
                         if hasNews {
                             Circle()
@@ -460,15 +510,12 @@ private struct PageButton: View {
                     }
                 Text(page.title)
                     .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? .white : CapsuleStyle.secondaryText)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(WindowText(kind: .secondary)))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 64)
-            .background(
-                .white.opacity(isSelected ? CapsuleStyle.hoverFillOpacity : hover.isInside ? CapsuleStyle.fillOpacity : 0),
-                in: shape
-            )
+            .background(fill, in: shape)
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -482,10 +529,11 @@ private struct PageButton: View {
 
 private struct SettingCapsule: ViewModifier {
     let systemImage: String
+    let color: CapsuleColor
 
     func body(content: Content) -> some View {
         HStack(spacing: 10) {
-            CapsuleChip(systemImage: systemImage)
+            CapsuleChip(systemImage: systemImage, color: color)
             content
         }
         .padding(.leading, 10)

@@ -40,6 +40,16 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         }
     }
 
+    var color: CapsuleColor {
+        switch self {
+        case .application, .browser: .sky
+        case .website, .terminalCommand: .leaf
+        case .fileOrFolder: .sun
+        case .together, .webSearch: .pink
+        case .convertFile: .coral
+        }
+    }
+
     /// Whether the user picks what to open. The other actions always do the same thing.
     var needsTarget: Bool {
         switch self {
@@ -304,7 +314,7 @@ struct ShortcutEditorView: View {
         VStack(alignment: .leading, spacing: CapsuleStyle.spacing) {
             Text(editor.existing == nil ? tr("Nuova shortcut") : tr("Modifica shortcut"))
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(WindowText())
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 8)
 
@@ -324,6 +334,7 @@ struct ShortcutEditorView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(CapsuleStyle.secondaryText)
                 Spacer()
+                if editor.isRecording { HeldKeys(recorder: editor.recorder) }
                 HotKeyButton(name: tr("Hotkey"), hotKey: editor.hotKey, recorder: editor.recorder) {
                     editor.startRecording()
                 }
@@ -371,10 +382,10 @@ struct ShortcutEditorView: View {
     private var fixedName: some View {
         HStack(spacing: CapsuleStyle.spacing) {
             Text(tr("Nome"))
-                .foregroundStyle(CapsuleStyle.secondaryText)
+                .foregroundStyle(WindowText(kind: .secondary))
                 .frame(width: 112, alignment: .leading)
             Text(editor.savedName)
-                .foregroundStyle(.white)
+                .foregroundStyle(WindowText())
             Spacer(minLength: 0)
         }
         .font(.system(size: 13, weight: .medium))
@@ -388,7 +399,7 @@ struct ShortcutEditorView: View {
         VStack(alignment: .leading, spacing: CapsuleStyle.spacing) {
             Text(tr("Azione"))
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(WindowText())
                 .padding(.leading, 4)
 
             LazyVGrid(
@@ -440,7 +451,7 @@ struct ShortcutEditorView: View {
     private func hint(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11))
-            .foregroundStyle(CapsuleStyle.secondaryText)
+            .foregroundStyle(WindowText(kind: .secondary))
             .padding(.horizontal, 16)
     }
 }
@@ -472,6 +483,8 @@ private struct EditorItemList: View {
                     .scrollIndicators(.never)
                     .scrollBounceBehavior(.basedOnSize)
                     .frame(height: listHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: CapsuleStyle.height / 2, style: .circular))
+                    .modifier(CapsuleRowSurface())
                     .onChange(of: editor.items.count) { old, new in
                         if new > old, let id = editor.items.last?.id { list.scrollTo(id) }
                     }
@@ -507,7 +520,7 @@ private struct EditorItemRow: View {
     var body: some View {
         HStack(spacing: 10) {
             if item.choice == .website {
-                CapsuleChip(systemImage: "link")
+                CapsuleChip(systemImage: "link", color: .leaf)
                 TextField(tr("Indirizzo web"), text: $item.target, prompt: Text(verbatim: "example.com"))
                     .textFieldStyle(.plain)
                     .focused($isFocused)
@@ -554,6 +567,29 @@ struct HotKeyButton: View {
     }
 }
 
+/// The four keys a hotkey can start with. They go down while they are held.
+private struct HeldKeys: View {
+    @ObservedObject var recorder: HotKeyRecorder
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach([ShortcutModifiers.command, .option, .control, .shift], id: \.rawValue) { key in
+                let isDown = recorder.held.contains(key)
+                Text(key.symbols.joined())
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(isDown ? CapsuleStyle.onWhite : .white.opacity(0.9))
+                    .frame(width: 26, height: 26)
+                    .background(.white.opacity(isDown ? 1 : 0.14), in: Circle())
+                    .scaleEffect(isDown ? 0.9 : 1)
+                    .offset(y: isDown ? 2 : 0)
+                    .animation(Motion.isOn ? .spring(response: 0.2, dampingFraction: 0.55) : nil, value: isDown)
+            }
+        }
+        // The button beside them says the same in words.
+        .accessibilityHidden(true)
+    }
+}
+
 /// A labelled text field drawn as a capsule. Clicking anywhere on it starts typing.
 struct CapsuleField: View {
     let label: String
@@ -597,7 +633,7 @@ private struct ActionChoiceButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                CapsuleChip(systemImage: choice.systemImage, isSelected: isSelected)
+                CapsuleChip(systemImage: choice.systemImage, color: choice.color, isSelected: isSelected)
                 Text(choice.title)
                     .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(.white)

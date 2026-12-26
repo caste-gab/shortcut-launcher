@@ -30,7 +30,7 @@ struct ShortcutHomeView: View {
         .id(language)
         .padding(.top, 4)
         .frame(minWidth: 480, maxWidth: .infinity, minHeight: 340, maxHeight: .infinity)
-        .background(CapsuleWindowBackground())
+        .capsuleWindow(.sky)
         .tint(.white)
         .sheet(isPresented: $model.isEditorPresented, onDismiss: model.finishEditing) {
             if let editor = model.editor {
@@ -40,7 +40,8 @@ struct ShortcutHomeView: View {
                     onCancel: model.finishEditing
                 )
                 .frame(width: 460)
-                .presentationBackground { CapsuleWindowBackground() }
+                .capsuleWindow(.sun)
+                .presentationBackground { CapsuleWindowBackground(color: .sun) }
             }
         }
         .alert(
@@ -146,6 +147,8 @@ struct ShortcutHomeView: View {
                 .padding(.horizontal, CapsuleStyle.windowMargin)
                 .padding(.bottom, CapsuleStyle.windowMargin)
             }
+            // A scroll bar would make the capsules narrower than the one above them.
+            .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
         }
     }
@@ -187,7 +190,7 @@ private struct SearchCapsule<Actions: View>: View {
 
     var body: some View {
         HStack(spacing: CapsuleStyle.spacing) {
-            CapsuleChip(systemImage: "magnifyingglass")
+            CapsuleChip(systemImage: "magnifyingglass", color: .pink)
             TextField(tr("Cerca shortcut"), text: $text, prompt: Text(verbatim: ""))
             .textFieldStyle(.plain)
             .font(.system(size: 14, weight: .medium))
@@ -236,7 +239,10 @@ private struct ShortcutCapsule: View {
         HStack(spacing: 2) {
             Button(action: run) {
                 HStack(spacing: 10) {
-                    CapsuleChip(systemImage: ShortcutActionChoice(shortcut.action).systemImage)
+                    CapsuleChip(
+                        systemImage: ShortcutActionChoice(shortcut.action).systemImage,
+                        color: ShortcutActionChoice(shortcut.action).color
+                    )
                     // An action with a fixed name already says what it does.
                     CapsuleLabel(title: shortcut.name, detail: summary == shortcut.name ? nil : summary)
                     CapsuleKeys(text: shortcut.hotKey.displayText)

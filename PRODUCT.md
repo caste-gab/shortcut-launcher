@@ -35,7 +35,7 @@ The app starts with no predefined shortcuts and guides the user to create the fi
 - Hotkeys are assumed to work globally while another app is active.
 - Closing all windows leaves the app running from the menu bar, with its hotkeys still registered.
 - Settings can control Dock visibility and enable launching the app at login; Dock visibility is on by default.
-- Settings are split into four pages (General, Capsules, Search, Updates), and the window takes the height of each page. A notification or menu item about a new version opens the Updates page.
+- Settings are split into four pages (General, Appearance, Search, Updates), and the window takes the height of each page. A notification or menu item about a new version opens the Updates page.
 - One size, from 80% to 200%, applies to every floating capsule: quick search, Magic search, Terminal, and the conversion menu. A capsule never grows beyond the screen. The windows of the app keep their size.
 - Settings open with `⌘,`.
 - Saved shortcuts can be searched and deleted with confirmation.
@@ -56,7 +56,11 @@ The app starts with no predefined shortcuts and guides the user to create the fi
 
 SwiftUI for a modern macOS-native interface; the app stays simple, customizable, and efficient.
 
-Every screen shares the look of the Terminal capsule: black glass in any system theme, capsule-shaped rows with a round icon, and solid white only for the main action or the current choice. The shared pieces live in `Sources/ShortcutApp/CapsuleDesign.swift`; system dialogs and file panels stay native.
+Every screen shares the look of the Terminal capsule: black capsules in any system theme, rows with a round icon, and solid white only for the main action or the current choice. The shared pieces live in `Sources/ShortcutApp/CapsuleDesign.swift`; system dialogs and file panels stay native.
+
+The user chooses how colorful the app is: all dark (how the app starts), a color for each kind of thing on dark windows, or windows with the bright backgrounds of the website. The five colors are the ones of the website. Capsules that open over the desktop stay black in every look, because they must be readable on any picture. Text on a bright window is black, with a contrast of at least 4.5:1.
+
+Movement is small and never makes the user wait: capsules pop in, the keys of a hotkey go down while they are held, the ring of a timer empties, and its alert shakes when it rings. One switch turns it off, and so does Reduce Motion in macOS.
 
 ## Evidence on Hand
 

@@ -39,6 +39,8 @@ final class HotKeyRecorder: ObservableObject {
     @Published private(set) var isRecording = false
     /// What to show while waiting: the modifiers held so far, or the request to press the keys.
     @Published private(set) var title = HotKeyRecorder.request
+    /// The modifiers that are down now.
+    @Published private(set) var held: ShortcutModifiers = []
     private static var request: String { tr("Premi la combinazione…") }
 
     private var keyMonitor: Any?
@@ -60,6 +62,7 @@ final class HotKeyRecorder: ObservableObject {
         self.onListening = onListening
         self.onEnd = onEnd
         title = Self.request
+        held = []
         isRecording = true
         setListening(true)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
@@ -87,7 +90,8 @@ final class HotKeyRecorder: ObservableObject {
     /// Returns the event when it is not part of the choice.
     private func handle(_ event: NSEvent) -> NSEvent? {
         if event.type == .flagsChanged {
-            let symbols = heldModifiers(in: event).symbols
+            held = heldModifiers(in: event)
+            let symbols = held.symbols
             title = symbols.isEmpty ? Self.request : (symbols + ["…"]).joined(separator: " ")
             return event
         }

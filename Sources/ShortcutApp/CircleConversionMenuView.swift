@@ -13,7 +13,7 @@ struct CircleConversionMenuView: View {
     private var center: CGPoint { CircleMenuLayout.center.scaled(by: layoutScale) }
 
     private var reduceMotion: Bool {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        !Motion.isOn
     }
 
     var body: some View {
@@ -198,7 +198,7 @@ private struct CircleFormatRingView: View {
     let layoutScale: CGFloat
 
     private var reduceMotion: Bool {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        !Motion.isOn
     }
 
     var body: some View {
@@ -315,6 +315,7 @@ private struct PointerHoverTracker: NSViewRepresentable {
 
 private struct ConversionItemButton: View {
     @Environment(\.capsuleScale) private var scale
+    @AppStorage(AppLook.key) private var look = AppLook.initial
     let item: ConversionMenuItem
     /// Several images become one PDF, not one each.
     let joinsFiles: Bool
@@ -365,7 +366,7 @@ private struct ConversionItemButton: View {
                 .frame(height: scale(14))
             }
             .animation(
-                NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                !Motion.isOn
                     ? nil
                     : .easeInOut(duration: 0.15),
                 value: isHighlighted
@@ -436,9 +437,9 @@ private struct ConversionItemButton: View {
     private func symbol(_ name: String, size: CGFloat) -> some View {
         Image(systemName: name)
             .font(.system(size: scale.font(size), weight: .medium))
-            .foregroundStyle(.white.opacity(0.92))
+            .foregroundStyle(look == .dark ? .white.opacity(0.92) : CapsuleStyle.onWhite)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: scale(12), style: .continuous))
+            .background(look == .dark ? .white.opacity(0.14) : CapsuleColor.coral.color, in: RoundedRectangle(cornerRadius: scale(12), style: .continuous))
     }
 }
 

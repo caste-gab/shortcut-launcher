@@ -43,8 +43,9 @@ func editorWindow(systemTheme: NSAppearance.Name, _ editor: ShortcutEditorModel)
     )
     window.isReleasedWhenClosed = false
     CapsuleStyle.apply(to: window)
-    let view = NSHostingView(rootView: ShortcutEditorView(editor: editor, onSave: {}, onCancel: {}))
+    let view = NSHostingView(rootView: ShortcutEditorView(editor: editor, onSave: {}, onCancel: {}).capsuleWindow(.sun))
     window.contentView = view
+    CapsuleStyle.apply(to: window)
     window.setContentSize(CGSize(width: 460, height: view.fittingSize.height))
     try await Task.sleep(for: .milliseconds(300))
     return window
@@ -66,16 +67,45 @@ enum CapsuleDesignChecks {
             "secondary text is readable on the lightest capsule"
         )
 
-        let light = try await editorWindow(systemTheme: .aqua, ShortcutEditorModel(existing: nil))
-        let dark = try await editorWindow(systemTheme: .darkAqua, ShortcutEditorModel(existing: nil))
-        let lightImage = snapshot(light.contentView!)
-        let darkImage = snapshot(dark.contentView!)
+        /// WCAG contrast of black text, solid or not, on one of the colors of the app.
+        func inkContrast(_ opacity: Double, on color: CapsuleColor) -> Double {
+            func luminance(_ parts: [Double]) -> Double {
+                zip(parts, [0.2126, 0.7152, 0.0722]).reduce(0) { sum, part in
+                    sum + part.1 * (part.0 <= 0.04045 ? part.0 / 12.92 : pow((part.0 + 0.055) / 1.055, 2.4))
+                }
+            }
+            return (luminance(color.parts) + 0.05) / (luminance(color.parts.map { $0 * (1 - opacity) }) + 0.05)
+        }
+        check(CapsuleColor.allCases.allSatisfy { inkContrast(WindowText.inkOpacity, on: $0) >= 7 }, "main text is readable on every color")
+        check(CapsuleColor.allCases.allSatisfy { inkContrast(WindowText.secondaryInkOpacity, on: $0) >= 4.5 }, "secondary text is readable on every color")
+
+        let defaults = UserDefaults.standard
+        defer { [AppLook.key, Motion.key].forEach(defaults.removeObject) }
+        check(AppLook.value(from: defaults) == .dark && AppLook.allCases.count == 3, "the app starts all dark, and has two other looks")
+        defaults.set("mai esistito", forKey: AppLook.key)
+        check(AppLook.value(from: defaults) == .dark, "an unknown look gives way to the dark one")
+        defaults.set(false, forKey: Motion.key)
+        check(!Motion.isOn, "the animations can be turned off")
+
+        defaults.removeObject(forKey: AppLook.key)
+        let first = snapshot(try await editorWindow(systemTheme: .aqua, ShortcutEditorModel(existing: nil)).contentView!)
         check(
-            lightImage.size == darkImage.size && lightImage.tiffRepresentation == darkImage.tiffRepresentation,
-            "the editor looks the same with a light or dark system theme"
+            first.colorAt(x: 6, y: first.pixelsHigh - 6)!.usingColorSpace(.sRGB)!.brightnessComponent < 0.25,
+            "the windows are dark the first time the app is opened"
         )
-        let corner = lightImage.colorAt(x: 6, y: lightImage.pixelsHigh - 6)!.usingColorSpace(.deviceRGB)!
-        check(corner.brightnessComponent < 0.25, "the editor has the dark background of the capsule")
+
+        for look in AppLook.allCases {
+            defaults.set(look.rawValue, forKey: AppLook.key)
+            let light = snapshot(try await editorWindow(systemTheme: .aqua, ShortcutEditorModel(existing: nil)).contentView!)
+            let dark = snapshot(try await editorWindow(systemTheme: .darkAqua, ShortcutEditorModel(existing: nil)).contentView!)
+            check(
+                light.size == dark.size && light.tiffRepresentation == dark.tiffRepresentation,
+                "\(look): the editor looks the same with a light or dark system theme"
+            )
+            let corner = light.colorAt(x: 6, y: light.pixelsHigh - 6)!.usingColorSpace(.sRGB)!
+            let isColored = corner.brightnessComponent > 0.8 && corner.saturationComponent > 0.4
+            check(isColored == (look == .windows) && (isColored || corner.brightnessComponent < 0.25), "\(look): the background of the editor is the right one")
+        }
 
         for choice in [ShortcutActionChoice.application, .website, .fileOrFolder] {
             let editor = ShortcutEditorModel(existing: nil)

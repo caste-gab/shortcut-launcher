@@ -9,6 +9,8 @@ final class TimerAlertModel: ObservableObject {
     static let rowHeight: CGFloat = 48
 
     @Published fileprivate(set) var ended: [RunningTimer] = []
+    /// Grows at every ring: the capsule shakes with it.
+    @Published fileprivate(set) var rings = 0
     let scale: CapsuleScale
 
     init(scale: CapsuleScale) {
@@ -110,9 +112,11 @@ final class TimerAlertCoordinator {
         let interval = TimerSound.interval(for: sound)
         var left = Int(Self.ringingTime / interval) - 1
         play(sound)
+        model?.rings += 1
         let bell = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.play(sound)
+                self?.model?.rings += 1
                 left -= 1
                 if left <= 0 { self?.bell?.invalidate() }
             }
@@ -133,7 +137,7 @@ struct TimerAlertView: View {
         VStack(spacing: 0) {
             ForEach(model.ended) { timer in
                 HStack(spacing: scale(10)) {
-                    CapsuleChip(systemImage: "timer", isSelected: true)
+                    CapsuleChip(systemImage: "timer", color: .coral)
                     CapsuleLabel(title: timer.title, detail: detail(of: timer))
                     Button(tr("Ricomincia")) { startAgain(timer) }
                         .buttonStyle(CapsuleButtonStyle())
@@ -150,6 +154,18 @@ struct TimerAlertView: View {
             shape: RoundedRectangle(cornerRadius: scale(TimerAlertModel.rowHeight) / 2, style: .circular), isFocused: true
         ))
         .environment(\.capsuleScale, scale)
+        .keyframeAnimator(initialValue: 0.0, trigger: Motion.isOn ? model.rings : 0) { capsule, angle in
+            capsule.rotationEffect(.degrees(angle))
+        } keyframes: { _ in
+            KeyframeTrack {
+                CubicKeyframe(1.3, duration: 0.07)
+                CubicKeyframe(-1.3, duration: 0.11)
+                CubicKeyframe(0.9, duration: 0.11)
+                CubicKeyframe(-0.5, duration: 0.1)
+                CubicKeyframe(0, duration: 0.1)
+            }
+        }
+        .modifier(PopIn())
         .padding(TerminalCapsuleMetrics.shadowMargin)
     }
 

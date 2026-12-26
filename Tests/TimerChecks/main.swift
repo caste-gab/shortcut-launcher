@@ -57,6 +57,8 @@ func checkCenter() {
     center.start(duration: 3600, name: "")
     check(center.timers.map(\.name) == ["tè", "pasta", ""] && center.timers[2].title == "Timer", "the first to ring is the first in the list")
     check(center.timers[1].remaining(at: now) == 600, "a timer knows the time left")
+    let half = center.timers[1]
+    check(half.fractionLeft(at: now) == 1 && half.fractionLeft(at: now + 300) == 0.5 && half.fractionLeft(at: now + 900) == 0, "the ring of a timer empties with it")
     now += 59
     center.ringDue()
     check(rung.isEmpty && center.timers.count == 3, "nothing rings before its time")

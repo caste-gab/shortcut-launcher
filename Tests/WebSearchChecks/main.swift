@@ -743,11 +743,14 @@ MainActor.assumeIsolated {
     checkKeywords()
     checkConversion()
     checkShortcuts()
+    // The places are measured without the bounce, which has a check of its own.
+    UserDefaults.standard.set(false, forKey: Motion.key)
     checkCapsule()
     checkCopy()
     checkFinder()
     checkPlace()
     checkEngineMenu()
+    UserDefaults.standard.removeObject(forKey: Motion.key)
 }
 Task { @MainActor in
     do {

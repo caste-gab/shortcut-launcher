@@ -309,6 +309,17 @@ enum TerminalOutputToastChecks {
             visibleTranscript?.textView.string.contains(text) == true
         }
 
+        // Checked before the run loop turns: letters typed right after the hotkey must not be lost.
+        for isAnimated in [false, true] {
+            UserDefaults.standard.set(isAnimated, forKey: Motion.key)
+            open()
+            check(visiblePanel?.firstResponder is NSTextView, "the capsule has the keyboard at once (animated: \(isAnimated))")
+            try await Task.sleep(for: .milliseconds(700))
+            check(visiblePanel?.firstResponder is NSTextView, "and keeps it (animated: \(isAnimated))")
+            coordinator.dismissCurrent()
+        }
+        UserDefaults.standard.removeObject(forKey: Motion.key)
+
         open()
         let panel = visiblePanel!
         let openedFrame = capsuleFrame()

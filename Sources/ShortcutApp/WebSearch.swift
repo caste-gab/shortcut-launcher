@@ -524,30 +524,34 @@ private struct SearchResultRow: View {
             HStack(spacing: scale(10)) {
                 switch result {
                 case .site(let text, let keyword, _):
-                    CapsuleChip(systemImage: "magnifyingglass", isSelected: isSelected)
+                    CapsuleChip(systemImage: "magnifyingglass", color: .pink, isSelected: isSelected)
                     CapsuleLabel(title: text)
                     kind(tr("Cerca su \(keyword.title)"))
                 case .calculation(let calculation):
-                    CapsuleChip(systemImage: "equal", isSelected: isSelected)
+                    CapsuleChip(systemImage: "equal", color: .sun, isSelected: isSelected)
                     CapsuleLabel(title: calculation.formatted())
                     kind(copyLabel(calculation.angle))
                 case .conversion(let conversion):
-                    CapsuleChip(systemImage: "equal", isSelected: isSelected)
+                    CapsuleChip(systemImage: "equal", color: .sun, isSelected: isSelected)
                     CapsuleLabel(title: conversion.formatted())
                     kind(tr("Copia risultato"))
                 case .startTimer(let duration, let name):
-                    CapsuleChip(systemImage: "timer", isSelected: isSelected)
+                    CapsuleChip(systemImage: "timer", color: .coral, isSelected: isSelected)
                     CapsuleLabel(title: [TimerRequest.written(duration), name].filter { !$0.isEmpty }.joined(separator: " · "))
                     kind(tr("Avvia timer"))
                 case .timer(let timer):
-                    CapsuleChip(systemImage: "hourglass", isSelected: isSelected)
+                    TimerRing(timer: timer, isSelected: isSelected)
                     CapsuleLabel(title: timer.title)
                     if isSelected { kind("⌘⌫") }
                     TimeLeft(timer: timer)
                     // The button to remove it goes here, over this one.
                     Color.clear.frame(width: scale(24), height: 1)
                 case .shortcut(let shortcut):
-                    CapsuleChip(systemImage: ShortcutActionChoice(shortcut.action).systemImage, isSelected: isSelected)
+                    CapsuleChip(
+                        systemImage: ShortcutActionChoice(shortcut.action).systemImage,
+                        color: ShortcutActionChoice(shortcut.action).color,
+                        isSelected: isSelected
+                    )
                     CapsuleLabel(title: shortcut.name)
                     CapsuleKeys(text: shortcut.hotKey.displayText)
                         .accessibilityLabel(tr("Hotkey \(shortcut.hotKey.displayText)"))
@@ -572,7 +576,7 @@ private struct SearchResultRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if showsInFinder { kind(tr("Mostra nel Finder")) }
                 case .web(let text, _):
-                    CapsuleChip(systemImage: "globe", isSelected: isSelected)
+                    CapsuleChip(systemImage: "globe", color: .sky, isSelected: isSelected)
                     CapsuleLabel(title: text)
                     kind(tr("Cerca su \(engine.title)"))
                 }
@@ -627,6 +631,38 @@ private struct SearchResultRow: View {
             .font(.system(size: scale.font(11)))
             .foregroundStyle(CapsuleStyle.secondaryText)
             .fixedSize()
+    }
+}
+
+/// The icon of a running timer, in a ring that empties with it.
+private struct TimerRing: View {
+    @Environment(\.capsuleScale) private var scale
+    @AppStorage(AppLook.key) private var look = AppLook.initial
+    let timer: RunningTimer
+    let isSelected: Bool
+
+    var body: some View {
+        TimelineView(.periodic(from: timer.end.addingTimeInterval(-timer.duration), by: 1)) { context in
+            let left = timer.fractionLeft(at: context.date)
+            Image(systemName: "hourglass")
+                .font(.system(size: scale.font(11), weight: .semibold))
+                .foregroundStyle(isSelected ? CapsuleStyle.onWhite : .white.opacity(0.9))
+                .frame(width: scale(CapsuleStyle.controlSize), height: scale(CapsuleStyle.controlSize))
+                .background(.white.opacity(isSelected ? 1 : 0.1), in: Circle())
+                .overlay {
+                    Circle()
+                        .inset(by: scale(1.5))
+                        .trim(from: 0, to: left)
+                        .stroke(ring, style: StrokeStyle(lineWidth: scale(3), lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(Motion.isOn ? .linear(duration: 1) : nil, value: left)
+                }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var ring: Color {
+        look != .dark ? CapsuleColor.coral.color : isSelected ? .black.opacity(0.5) : .white
     }
 }
 

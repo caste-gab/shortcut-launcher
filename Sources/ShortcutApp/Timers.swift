@@ -12,6 +12,11 @@ struct RunningTimer: Codable, Equatable, Identifiable {
     func remaining(at date: Date) -> TimeInterval {
         max(0, end.timeIntervalSince(date))
     }
+
+    /// From 1, when it starts, to 0.
+    func fractionLeft(at date: Date) -> Double {
+        min(1, remaining(at: date) / duration)
+    }
 }
 
 /// The timers of the user. They are saved until they ring, so closing or updating the app does not lose them.

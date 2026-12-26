@@ -13,6 +13,7 @@
 "Aggiungi un’app" = "Aggiungi un’app";
 "Alcune cartelle sono nascoste: permettile in Impostazioni di Sistema → Privacy e sicurezza → File e cartelle." = "Alcune cartelle sono nascoste: permettile in Impostazioni di Sistema → Privacy e sicurezza → File e cartelle.";
 "Alcune hotkey non sono attive" = "Alcune hotkey non sono attive";
+"Animazioni" = "Animazioni";
 "anni" = "anni";
 "anno" = "anno";
 "Annulla" = "Annulla";
@@ -33,6 +34,7 @@
 "Apri un’app" = "Apri un’app";
 "Arriva una notifica quando c’è una nuova versione." = "Arriva una notifica quando c’è una nuova versione.";
 "Ascolta la suoneria" = "Ascolta la suoneria";
+"Aspetto" = "Aspetto";
 "Attiva per aprire automaticamente l’app quando accedi a macOS." = "Attiva per aprire automaticamente l’app quando accedi a macOS.";
 "Automatica" = "Automatica";
 "Autorizza l’app in Impostazioni di Sistema → Generali → Elementi login." = "Autorizza l’app in Impostazioni di Sistema → Generali → Elementi login.";
@@ -43,7 +45,7 @@
 "Cambia la combinazione di tasti" = "Cambia la combinazione di tasti";
 "Cancella la ricerca" = "Cancella la ricerca";
 "Cancella la ricerca (Esc)" = "Cancella la ricerca (Esc)";
-"Capsule" = "Capsule";
+"Capsule che rimbalzano, tasti che si abbassano, timer che dondolano." = "Capsule che rimbalzano, tasti che si abbassano, timer che dondolano.";
 "Cartella utente" = "Cartella utente";
 "Cerca %@ nel sito, poi copia qui l’indirizzo della pagina dei risultati." = "Cerca %@ nel sito, poi copia qui l’indirizzo della pagina dei risultati.";
 "Cerca app o su %@…" = "Cerca app o su %@…";
@@ -59,6 +61,7 @@
 "Chiudi (Esc)" = "Chiudi (Esc)";
 "Chiudi capsula" = "Chiudi capsula";
 "Chiudi finestra" = "Chiudi finestra";
+"Colori" = "Colori";
 "Comando in %@…" = "Comando in %@…";
 "Comando interrotto." = "Comando interrotto.";
 "Comando Terminale" = "Comando Terminale";
@@ -108,6 +111,7 @@
 "File o cartella" = "File o cartella";
 "File sorgente %@" = "File sorgente %@";
 "Finestra" = "Finestra";
+"Finestre a colori" = "Finestre a colori";
 "Generali" = "Generali";
 "giorni" = "giorni";
 "giorno" = "giorno";
@@ -117,6 +121,7 @@
 "Hotkey della ricerca" = "Hotkey della ricerca";
 "Hotkey già assegnata" = "Hotkey già assegnata";
 "I pannelli di macOS la seguono dal prossimo avvio." = "I pannelli di macOS la seguono dal prossimo avvio.";
+"Icone a colori" = "Icone a colori";
 "Il file contiene %lld shortcut con Comando Terminale. Il testo importato comparirà come bozza nella capsula: non verrà eseguito finché non premi Invio. Se lo esegui, userà i permessi del tuo utente. Importa solo da una fonte attendibile." = "Il file contiene %lld shortcut con Comando Terminale. Il testo importato comparirà come bozza nella capsula: non verrà eseguito finché non premi Invio. Se lo esegui, userà i permessi del tuo utente. Importa solo da una fonte attendibile.";
 "Il file contiene comandi Terminale" = "Il file contiene comandi Terminale";
 "Il file contiene shortcut duplicate o già presenti." = "Il file contiene shortcut duplicate o già presenti.";
@@ -173,6 +178,7 @@
 "Motore di ricerca" = "Motore di ricerca";
 "Nella capsula scrivi ! e il nome, per esempio !fattura. macOS ti chiede il permesso di vedere le tue cartelle." = "Nella capsula scrivi ! e il nome, per esempio !fattura. macOS ti chiede il permesso di vedere le tue cartelle.";
 "Nella ricerca magica scrivi la parola e poi cosa cercare, per esempio yt gatti." = "Nella ricerca magica scrivi la parola e poi cosa cercare, per esempio yt gatti.";
+"Nelle finestre, solo nelle icone, o tutto scuro." = "Nelle finestre, solo nelle icone, o tutto scuro.";
 "Nell’indirizzo manca %@, che segna il posto della ricerca." = "Nell’indirizzo manca %@, che segna il posto della ricerca.";
 "Nessun file trovato" = "Nessun file trovato";
 "Nessun formato comune è disponibile per tutti i file selezionati." = "Nessun formato comune è disponibile per tutti i file selezionati.";
@@ -217,6 +223,7 @@
 "Questa hotkey è già usata: scegline un’altra." = "Questa hotkey è già usata: scegline un’altra.";
 "Questa parola chiave è già usata." = "Questa parola chiave è già usata.";
 "Questo formato di conversione non è disponibile." = "Questo formato di conversione non è disponibile.";
+"Restano ferme: nelle Impostazioni di Sistema è attivo «Riduci movimento»." = "Restano ferme: nelle Impostazioni di Sistema è attivo «Riduci movimento».";
 "Riavvia %@" = "Riavvia %@";
 "Riavvia l’app dopo aver verificato i dati salvati." = "Riavvia l’app dopo aver verificato i dati salvati.";
 "Ricerca" = "Ricerca";
@@ -240,6 +247,7 @@
 "Scrivi il nome di un file o di una cartella" = "Scrivi il nome di un file o di una cartella";
 "Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli." = "Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli.";
 "Scrivi un comando…" = "Scrivi un comando…";
+"Scuro" = "Scuro";
 "Se disattivato, il menu si chiude dopo la prima conversione riuscita." = "Se disattivato, il menu si chiude dopo la prima conversione riuscita.";
 "Se l’app è già davanti, la sua hotkey la nasconde." = "Se l’app è già davanti, la sua hotkey la nasconde.";
 "Seleziona tutto" = "Seleziona tutto";

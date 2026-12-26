@@ -103,7 +103,7 @@ Decimals follow the format of your Mac, such as `2,5` or `2.5`.
 
 **Units.** Type an amount and the unit you want, such as `10 km to miles`, `70 kg in lb`, `30 c in f`, or `100 km/h in mph`. It works without a connection for length, weight, temperature, volume, area, speed, time, data, energy, power, pressure, and angles, with names in English, Italian, and Spanish. Cups, spoons, pints, and gallons are the American ones. Currencies are not included.
 
-**Timers.** Type `timer 10 min pasta` and press `Return` to start one: the name is optional, and `timer 10`, `timer 1h30`, and `timer 5:30` work too. Type `timer` alone to see all of them counting down, and remove one with its ✕ or with `⌘⌫`. The time left of the next one is also in the menu bar. When a timer ends it rings for a minute, and a capsule at the top of the screen lets you stop it or start it again. You choose the sound in Settings: one of those of macOS, one you added to `~/Library/Sounds`, or none.
+**Timers.** Type `timer 10 min pasta` and press `Return` to start one: the name is optional, and `timer 10`, `timer 1h30`, and `timer 5:30` work too. Type `timer` alone to see all of them counting down, each with a ring that empties, and remove one with its ✕ or with `⌘⌫`. The time left of the next one is also in the menu bar. When a timer ends it rings for a minute, and a capsule at the top of the screen lets you stop it or start it again. You choose the sound in Settings: one of those of macOS, one you added to `~/Library/Sounds`, or none.
 
 **Files and folders.** Turn them on in Settings, then start with `!` to look only for files: `!report july` finds `Report_2026_July.pdf`. The search covers your whole home folder, and any part of the name is enough. Add the name of a folder to narrow it down, such as `!readme website`. The capsule shows up to eight files, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
 
@@ -144,9 +144,17 @@ Press `⌘,` to open them. They have four pages:
 | Page | What you choose |
 | --- | --- |
 | **General** | The Dock icon, opening at login, the hotkey that hides an app, the language, and your shortcuts in a JSON file, to export or import without replacing the ones you have |
-| **Capsules** | One size for the search, Terminal, and conversion, from 80% to 200%, and whether the conversion menu stays open |
+| **Appearance** | The colors (all dark at first, colorful icons only, or colorful windows), the animations, one size for the search, Terminal, and conversion, from 80% to 200%, and whether the conversion menu stays open |
 | **Search** | The quick search hotkey, the search engine, what the search finds, the sound of the timers, and the keywords |
 | **Updates** | How often to look for a new version, and the button to install it |
+
+### Colors and animations
+
+<img src="docs/images/looks.webp" width="830" alt="The main window in three looks: all dark, dark with colorful icons, and black capsules on a light blue window">
+
+The app starts all dark. In the **Appearance** page of Settings you can give each kind of action its own color, or fill the windows with color too.
+
+Capsules appear with a small bounce, the keys go down while you record a hotkey, and the capsule of a timer shakes when it rings. You can turn these animations off in the same page, and they stay off when your Mac reduces motion.
 
 ### Updates
 

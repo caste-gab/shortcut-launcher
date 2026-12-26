@@ -62,14 +62,7 @@ final class FloatingCapsulePresenter {
         panel.contentView = hostingView
         window = panel
         panel.makeKeyAndOrderFront(nil)
-        // SwiftUI focuses the field later, or never when the window is not key yet: letters would be lost.
-        hostingView.layoutSubtreeIfNeeded()
-        panel.makeFirstResponder(Self.textField(in: hostingView))
-    }
-
-    private static func textField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField, field.isEditable { return field }
-        return view.subviews.lazy.compactMap(textField(in:)).first
+        panel.focusTextField()
     }
 
     func close() {
@@ -83,7 +76,6 @@ final class FloatingCapsulePresenter {
 /// The black glass around the content of a search capsule. Only its height changes, smoothly, and the
 /// field stays at the top.
 struct FloatingSearchSurface: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.capsuleScale) private var scale
     let size: CGSize
 
@@ -98,7 +90,8 @@ struct FloatingSearchSurface: ViewModifier {
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(shape)
             .modifier(FloatingCapsuleSurface(shape: shape, isFocused: true))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: size.height)
+            .animation(Motion.isOn ? .easeOut(duration: 0.16) : nil, value: size.height)
+            .modifier(PopIn())
             .padding(TerminalCapsuleMetrics.shadowMargin)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -116,7 +109,7 @@ struct FloatingSearchField: View {
 
     var body: some View {
         HStack(spacing: scale(10)) {
-            CapsuleChip(systemImage: systemImage)
+            CapsuleChip(systemImage: systemImage, color: systemImage == "folder" ? .sun : .pink)
             TextField("", text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: scale.font(14), weight: .medium))

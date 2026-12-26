@@ -203,6 +203,25 @@ func checkCoordinator() {
     coordinator.close()
 }
 
+/// The bounce must not make the user wait, nor leave the capsule in another place.
+@MainActor
+func checkBounce() {
+    let area = NSScreen.main!.visibleFrame
+    func open(animated: Bool, after seconds: TimeInterval) -> CGRect {
+        UserDefaults.standard.set(animated, forKey: Motion.key)
+        let coordinator = QuickSearchCoordinator(pointerLocation: { CGPoint(x: area.midX, y: area.midY) }, size: { 1 })
+        coordinator.toggle(shortcuts: [shortcut("Musica")]) { _ in }
+        check(openPanels().first?.firstResponder is NSTextView, "the keyboard is ready at once (animated: \(animated))")
+        settle(seconds)
+        defer { coordinator.close() }
+        return capsuleFrame(in: openPanels()[0])
+    }
+    let still = open(animated: false, after: 0.2)
+    let bounced = open(animated: true, after: 1.2)
+    check(still == bounced, "after the bounce the capsule is exactly where it would be without it")
+    UserDefaults.standard.removeObject(forKey: Motion.key)
+}
+
 /// Counts the keys that reach a window.
 final class KeyCountingWindow: NSWindow {
     var keys = 0
@@ -266,12 +285,15 @@ func checkRecorder() {
         ([.option, .control, .command], 55, "⌘ ⌥ ⌃ …")
     ] {
         type(keyCode, "", flags, .flagsChanged)
-        check(recorder.isRecording && recorder.title == held, "the held keys are shown: \(held)")
+        check(
+            recorder.isRecording && recorder.title == held && recorder.held.symbols.joined(separator: " ") + " …" == held,
+            "the held keys are shown: \(held)"
+        )
     }
     type(40, "k", [.option, .control, .command])
     check(ended.last == "⌘ ⌥ ⌃ K", "three modifiers and a key are recorded together")
     listen()
-    check(recorder.title == "Premi la combinazione…", "a new choice starts without held keys")
+    check(recorder.title == "Premi la combinazione…" && recorder.held.isEmpty, "a new choice starts without held keys")
     type(40, "K", [.option, .control, .command, .shift])
     check(ended.last == "⌘ ⌥ ⌃ ⇧ K", "all four modifiers are accepted")
 
@@ -293,5 +315,9 @@ MainActor.assumeIsolated {
     checkModel()
     checkPreference()
     checkRecorder()
+    checkBounce()
+    // The places are measured without the bounce, which has a check of its own.
+    UserDefaults.standard.set(false, forKey: Motion.key)
     checkCoordinator()
+    UserDefaults.standard.removeObject(forKey: Motion.key)
 }

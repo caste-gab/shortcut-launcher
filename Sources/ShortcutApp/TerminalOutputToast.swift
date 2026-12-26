@@ -400,6 +400,7 @@ final class TerminalCommandCapsuleCoordinator {
         window = panel
         if takesKeyboard {
             panel.makeKeyAndOrderFront(nil)
+            panel.focusTextField()
         } else {
             panel.orderFrontRegardless()
         }
@@ -456,6 +457,7 @@ private struct TerminalCommandCapsuleView: View {
     @ObservedObject var model: TerminalCommandCapsuleModel
     let dismiss: () -> Void
     @FocusState private var inputFocused: Bool
+    @AppStorage(AppLook.key) private var look = AppLook.initial
 
     private var metrics: TerminalCapsuleMetrics { model.metrics }
 
@@ -475,6 +477,7 @@ private struct TerminalCommandCapsuleView: View {
         }
         .frame(width: size.width, height: size.height)
         .modifier(FloatingCapsuleSurface(shape: shape, isFocused: inputFocused))
+        .modifier(PopIn())
         .padding(TerminalCapsuleMetrics.shadowMargin)
     }
 
@@ -575,9 +578,9 @@ private struct TerminalCommandCapsuleView: View {
     private var terminalIcon: some View {
         Image(systemName: "terminal.fill")
             .font(.system(size: metrics.fontSize(12), weight: .semibold))
-            .foregroundStyle(.white.opacity(0.9))
+            .foregroundStyle(look == .dark ? .white.opacity(0.9) : CapsuleStyle.onWhite)
             .frame(width: metrics.scaled(28), height: metrics.scaled(28))
-            .background(.white.opacity(0.1), in: Circle())
+            .background(look == .dark ? .white.opacity(0.1) : CapsuleColor.leaf.color, in: Circle())
             .accessibilityHidden(true)
     }
 

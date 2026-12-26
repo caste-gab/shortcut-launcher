@@ -36,6 +36,10 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         configureMainMenu()
         configureStatusItem()
         model.onLanguageChange = { [weak self] in self?.updateLanguage() }
+        model.onLookChange = { [weak self] in
+            // What is inside the windows changes by itself.
+            [self?.window, self?.settingsWindow].compactMap { $0 }.forEach(CapsuleStyle.apply)
+        }
         model.onLaunchFailure = { [weak self] in self?.showMainWindow(nil) }
         model.updateNotifications.onOpen = { [weak self] in self?.showUpdates(nil) }
         model.updateNotifications.start()
@@ -55,10 +59,10 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         )
         window.title = tr("Le tue shortcut")
         window.isReleasedWhenClosed = false
-        CapsuleStyle.apply(to: window)
         window.contentView = NSHostingView(
             rootView: ShortcutHomeView(model: model) { [weak self] in self?.showSettings(nil) }
         )
+        CapsuleStyle.apply(to: window)
         window.center()
         self.window = window
         showMainWindow(nil)
@@ -201,7 +205,6 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             )
             window.title = tr("Impostazioni")
             window.isReleasedWhenClosed = false
-            CapsuleStyle.apply(to: window)
             settingsWindow = window
             let hostingView = NSHostingView(rootView: ShortcutSettingsView(model: model) { [weak self] height in
                 self?.fitSettings(to: height)
@@ -209,6 +212,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             // The window follows the page by itself, keeping its title bar in place.
             hostingView.sizingOptions = []
             window.contentView = hostingView
+            CapsuleStyle.apply(to: window)
             fitSettings(to: NSHostingView(
                 rootView: ShortcutSettingsView(model: model).fixedSize(horizontal: false, vertical: true)
             ).fittingSize.height)
@@ -232,7 +236,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         window.setFrame(
             frame,
             display: true,
-            animate: window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            animate: window.isVisible && Motion.isOn
         )
     }
 
@@ -277,6 +281,7 @@ final class ShortcutAppModel: ObservableObject {
     /// Errors appear in the main window, which may be closed when a shortcut starts from elsewhere.
     var onLaunchFailure: (() -> Void)?
     var onLanguageChange: (() -> Void)?
+    var onLookChange: (() -> Void)?
     @Published private(set) var quickSearchHotKey = QuickSearchPreference.value(from: .standard)
     @Published private(set) var quickSearchIsActive = true
     @Published private(set) var shortcuts: [ShortcutDefinition]
@@ -373,6 +378,11 @@ final class ShortcutAppModel: ObservableObject {
     func setUpdateFrequency(_ frequency: UpdateFrequency) {
         updater.setFrequency(frequency)
         if frequency != .never { updateNotifications.requestPermission() }
+    }
+
+    func setLook(_ look: AppLook) {
+        UserDefaults.standard.set(look.rawValue, forKey: AppLook.key)
+        onLookChange?()
     }
 
     func setLanguage(_ language: AppLanguage) {

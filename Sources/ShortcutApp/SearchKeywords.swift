@@ -164,7 +164,7 @@ struct SearchKeywordEditorView: View {
         VStack(alignment: .leading, spacing: CapsuleStyle.spacing) {
             Text(editor.existing == nil ? tr("Nuova parola chiave") : tr("Modifica parola chiave"))
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(WindowText())
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 8)
 
@@ -175,7 +175,7 @@ struct SearchKeywordEditorView: View {
             Text(editor.problem?.localizedDescription
                 ?? tr("Cerca \(SearchKeyword.placeholder) nel sito, poi copia qui l’indirizzo della pagina dei risultati."))
                 .font(.system(size: 11))
-                .foregroundStyle(editor.problem == nil ? CapsuleStyle.secondaryText : CapsuleStyle.warning)
+                .foregroundStyle(WindowText(kind: editor.problem == nil ? .secondary : .warning))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
 

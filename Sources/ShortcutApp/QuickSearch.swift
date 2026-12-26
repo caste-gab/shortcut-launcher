@@ -207,6 +207,7 @@ private struct QuickSearchRow: View {
             HStack(spacing: scale(10)) {
                 CapsuleChip(
                     systemImage: ShortcutActionChoice(shortcut.action).systemImage,
+                    color: ShortcutActionChoice(shortcut.action).color,
                     isSelected: isSelected
                 )
                 CapsuleLabel(title: shortcut.name)
