@@ -180,6 +180,10 @@ The texts in the code are in Italian and are also the keys of the `Localizable.s
 
 </details>
 
+## How it was made
+
+I designed and tested this app. The code was written with AI (Claude), as you can see in the commits. If you find a problem, please open an issue.
+
 ## License
 
 Shortcut Launcher is open source under the [MIT License](LICENSE).
