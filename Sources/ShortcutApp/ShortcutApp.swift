@@ -40,6 +40,8 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         model.updateNotifications.onOpen = { [weak self] in self?.showUpdates(nil) }
         model.updateNotifications.start()
         model.updater.start()
+        model.timers.onTick = { [weak self] in self?.showTimeLeft() }
+        showTimeLeft()
         settingsShortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard settingsShortcutMatches(event) else { return event }
             self?.showSettings(nil)
@@ -145,11 +147,28 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             shortcuts: model.shortcuts,
             searchHotKey: model.quickSearchIsActive ? model.quickSearchHotKey : nil,
             newVersion: model.updater.release?.version.description,
+            timerCount: model.timers.timers.count,
             target: self,
             searchAction: #selector(openQuickSearch(_:)),
             runAction: #selector(launchShortcut(_:)),
-            updateAction: #selector(showUpdates(_:))
+            updateAction: #selector(showUpdates(_:)),
+            timersAction: #selector(openTimers(_:))
         )
+    }
+
+    /// The time left of the first timer to ring, beside the icon.
+    private func showTimeLeft() {
+        guard let button = statusItem?.button else { return }
+        let next = model.timers.timers.first
+        statusItem?.length = next == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
+        button.imagePosition = next == nil ? .imageOnly : .imageLeading
+        button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        button.title = next.map { TimerRequest.countdown($0.remaining(at: Date())) } ?? ""
+        button.toolTip = next?.title ?? "Shortcut Launcher"
+    }
+
+    @objc private func openTimers(_ sender: Any?) {
+        model.openSearch(text: "timer")
     }
 
     @objc private func openQuickSearch(_ sender: Any?) {
@@ -249,6 +268,8 @@ final class ShortcutAppModel: ObservableObject {
     let quickSearch = QuickSearchCoordinator()
     let applicationCatalog: ApplicationCatalog
     let webSearch: WebSearchCoordinator
+    let timers: TimerCenter
+    let timerAlert: TimerAlertCoordinator
     let searchKeywords = SearchKeywordList()
     let quickSearchRecorder = HotKeyRecorder()
     let updateNotifications: UpdateNotifications
@@ -284,7 +305,12 @@ final class ShortcutAppModel: ObservableObject {
     init() {
         let applicationCatalog = ApplicationCatalog()
         self.applicationCatalog = applicationCatalog
-        webSearch = WebSearchCoordinator(catalog: applicationCatalog)
+        let timers = TimerCenter()
+        self.timers = timers
+        webSearch = WebSearchCoordinator(timers: timers, catalog: applicationCatalog)
+        let timerAlert = TimerAlertCoordinator { timers.start(duration: $0.duration, name: $0.name) }
+        self.timerAlert = timerAlert
+        timers.onRing = timerAlert.show
         let updateNotifications = UpdateNotifications()
         self.updateNotifications = updateNotifications
         updater = AppUpdater(notify: updateNotifications.announce)
@@ -443,15 +469,7 @@ final class ShortcutAppModel: ObservableObject {
             return
         }
         if case .searchWeb = shortcut.action {
-            // Apps installed since the last search appear as soon as they are found.
-            applicationCatalog.refresh()
-            webSearch.toggle(shortcuts: shortcuts, onRun: { [weak self] in self?.launch(id: $0) }) { [weak self] url in
-                guard !NSWorkspace.shared.open(url) else { return }
-                self?.errorMessage = url.isFileURL
-                    ? tr("Non riesco ad aprire «\(url.deletingPathExtension().lastPathComponent)».")
-                    : tr("Non riesco ad aprire il browser per la ricerca.")
-                self?.onLaunchFailure?()
-            }
+            openSearch()
             return
         }
         if case .runTerminalCommand(let command) = shortcut.action {
@@ -474,6 +492,20 @@ final class ShortcutAppModel: ObservableObject {
             return
         }
         try runner.run(shortcut.action)
+    }
+
+    func openSearch(text: String = "") {
+        // Apps installed since the last search appear as soon as they are found.
+        applicationCatalog.refresh()
+        webSearch.toggle(
+            text: text, shortcuts: shortcuts, onRun: { [weak self] in self?.launch(id: $0) }
+        ) { [weak self] url in
+            guard !NSWorkspace.shared.open(url) else { return }
+            self?.errorMessage = url.isFileURL
+                ? tr("Non riesco ad aprire «\(url.deletingPathExtension().lastPathComponent)».")
+                : tr("Non riesco ad aprire il browser per la ricerca.")
+            self?.onLaunchFailure?()
+        }
     }
 
     func dismissError() {

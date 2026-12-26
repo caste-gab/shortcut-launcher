@@ -15,6 +15,7 @@ final class MenuTarget: NSObject {
     @objc func openSettings(_ sender: Any?) {}
     @objc func search(_ sender: Any?) { searches += 1 }
     @objc func update(_ sender: Any?) { updates += 1 }
+    @objc func timers(_ sender: Any?) {}
     @objc func run(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? UUID { ran.append(id) }
     }
@@ -31,18 +32,26 @@ func runChecks() {
     )
     let baseTitles = menu.items.map(\.title)
     let searchHotKey = ShortcutHotKey(keyCode: 49, modifiers: [.command, .shift], keyLabel: " ")
-    func update(_ shortcuts: [ShortcutDefinition], searchHotKey: ShortcutHotKey?, newVersion: String? = nil) {
+    func update(_ shortcuts: [ShortcutDefinition], searchHotKey: ShortcutHotKey?, newVersion: String? = nil, timers: Int = 0) {
         updateBackgroundMenu(
             menu,
             shortcuts: shortcuts,
             searchHotKey: searchHotKey,
             newVersion: newVersion,
+            timerCount: timers,
             target: target,
             searchAction: #selector(MenuTarget.search(_:)),
             runAction: #selector(MenuTarget.run(_:)),
-            updateAction: #selector(MenuTarget.update(_:))
+            updateAction: #selector(MenuTarget.update(_:)),
+            timersAction: #selector(MenuTarget.timers(_:))
         )
     }
+
+    update([], searchHotKey: searchHotKey, timers: 2)
+    check(
+        menu.items.first?.title == "Timer attivi: 2" && menu.items.first?.action == #selector(MenuTarget.timers(_:)) && menu.items[1].isSeparatorItem,
+        "the running timers are at the top of the menu"
+    )
 
     update([], searchHotKey: searchHotKey)
     check(menu.items.map(\.title) == baseTitles, "without shortcuts the menu keeps only its usual items")

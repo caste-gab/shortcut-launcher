@@ -4,7 +4,7 @@ import ShortcutCore
 private let shortcutSectionTag = 1
 private let longestMenuTitle = 40
 
-/// Puts a new version, the shortcuts, and the quick search above the usual items of the menu bar menu.
+/// Puts a new version, the timers, the shortcuts, and the quick search above the usual items of the menu bar menu.
 /// Called every time the menu opens, so it always shows the current shortcuts.
 @MainActor
 func updateBackgroundMenu(
@@ -12,10 +12,12 @@ func updateBackgroundMenu(
     shortcuts: [ShortcutDefinition],
     searchHotKey: ShortcutHotKey?,
     newVersion: String?,
+    timerCount: Int,
     target: AnyObject,
     searchAction: Selector,
     runAction: Selector,
-    updateAction: Selector
+    updateAction: Selector,
+    timersAction: Selector
 ) {
     for item in menu.items where item.tag == shortcutSectionTag {
         menu.removeItem(item)
@@ -26,6 +28,10 @@ func updateBackgroundMenu(
         section.append(NSMenuItem(
             title: tr("Aggiorna alla versione \(newVersion)…"), action: updateAction, keyEquivalent: ""
         ))
+        section.append(.separator())
+    }
+    if timerCount > 0 {
+        section.append(NSMenuItem(title: tr("Timer attivi: \(timerCount)"), action: timersAction, keyEquivalent: ""))
         section.append(.separator())
     }
     section += shortcuts.map { shortcut in

@@ -59,7 +59,8 @@ enum CircleMenuLayout {
         let maxY = max(visibleFrame.minY, visibleFrame.maxY - size.height)
         let x = min(max(cursor.x - size.width / 2, visibleFrame.minX), maxX)
         let y = min(max(cursor.y - size.height / 2, visibleFrame.minY), maxY)
-        return CGPoint(x: x, y: y)
+        // The pointer can be between two points: macOS would make the window larger to cover both.
+        return CGPoint(x: x.rounded(), y: y.rounded())
     }
 }
 

@@ -51,7 +51,7 @@ Each shortcut has a hotkey and one of these actions:
 | **Open file/folder** | Opens a file or a folder on your Mac |
 | [**Open several things**](#open-several-things) | Opens apps, websites, files, and folders together |
 | **Open browser** | Opens your default browser |
-| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, and searches the web |
+| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, starts timers, and searches the web |
 | [**Convert files**](#convert-files) | Changes the format of the files selected in the Finder, makes images smaller, and joins them in a PDF |
 | [**Terminal command**](#terminal-command) | Opens a small capsule to run commands |
 
@@ -103,6 +103,8 @@ Decimals follow the format of your Mac, such as `2,5` or `2.5`.
 
 **Units.** Type an amount and the unit you want, such as `10 km to miles`, `70 kg in lb`, `30 c in f`, or `100 km/h in mph`. It works without a connection for length, weight, temperature, volume, area, speed, time, data, energy, power, pressure, and angles, with names in English, Italian, and Spanish. Cups, spoons, pints, and gallons are the American ones. Currencies are not included.
 
+**Timers.** Type `timer 10 min pasta` and press `Return` to start one: the name is optional, and `timer 10`, `timer 1h30`, and `timer 5:30` work too. Type `timer` alone to see all of them counting down, and remove one with its ✕ or with `⌘⌫`. The time left of the next one is also in the menu bar. When a timer ends it rings for a minute, and a capsule at the top of the screen lets you stop it or start it again. You choose the sound in Settings: one of those of macOS, one you added to `~/Library/Sounds`, or none.
+
 **Files and folders.** Turn them on in Settings, then start with `!` to look only for files: `!report july` finds `Report_2026_July.pdf`. The search covers your whole home folder, and any part of the name is enough. Add the name of a folder to narrow it down, such as `!readme website`. The capsule shows up to eight files, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
 
 ### Convert files
@@ -143,7 +145,7 @@ Press `⌘,` to open them. They have four pages:
 | --- | --- |
 | **General** | The Dock icon, opening at login, the hotkey that hides an app, the language, and your shortcuts in a JSON file, to export or import without replacing the ones you have |
 | **Capsules** | One size for the search, Terminal, and conversion, from 80% to 200%, and whether the conversion menu stays open |
-| **Search** | The quick search hotkey, the search engine, what the search finds, and the keywords |
+| **Search** | The quick search hotkey, the search engine, what the search finds, the sound of the timers, and the keywords |
 | **Updates** | How often to look for a new version, and the button to install it |
 
 ### Updates
@@ -155,6 +157,7 @@ The app looks for a new version every day, week, or month, or only when you ask,
 - Hotkeys work while the app is open, even with all its windows closed.
 - After an update, macOS can ask again for the permissions to read the selection in the Finder and to see your folders.
 - If a shortcut and the quick search have the same hotkey, the shortcut wins.
+- Timers ring while the app is open and the Mac is awake. One that ends in the meantime rings as soon as you open the app or wake the Mac.
 - macOS 27 also uses `⌘⇧Space`, to ask Siri about what is on the screen. If Siri opens instead of the quick search, choose another hotkey for it in Settings.
 - Versions up to 0.3.1 cannot read your shortcuts while one of them opens several things. Delete it before you go back to an older version.
 - Exported files contain the full paths of your apps and files, so check them before you share them.
@@ -165,6 +168,7 @@ The app looks for a new version every day, week, or month, or only when you ask,
 ## Privacy
 
 - There are no accounts and no analytics. Your shortcuts are one file on your Mac: `~/Library/Application Support/ShortcutLauncherV2/shortcuts.json`.
+- Timers are saved on your Mac until they ring or you remove them.
 - Searches, calculations, the lists of apps and files, and Terminal commands are not saved. The names of your files are read only if you turn them on, and stay in memory while the app is open.
 - To look for updates, the app asks GitHub for the latest version. It sends nothing about you or your shortcuts, and you can turn the automatic check off.
 - A web search goes to the engine or the website you chose, through your browser, only when you open that result.

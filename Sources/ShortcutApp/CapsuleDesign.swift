@@ -285,6 +285,7 @@ private struct CapsuleButtonBody: View {
     let kind: CapsuleButtonStyle.Kind
     let isRound: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.capsuleScale) private var scale
     @StateObject private var hover = CapsuleHover()
 
     private var fill: Color {
@@ -298,11 +299,11 @@ private struct CapsuleButtonBody: View {
 
     var body: some View {
         configuration.label
-            .font(.system(size: 12, weight: kind == .primary ? .bold : .semibold))
+            .font(.system(size: scale.font(12), weight: kind == .primary ? .bold : .semibold))
             .lineLimit(1)
             .foregroundStyle(kind == .primary ? CapsuleStyle.onWhite : .white.opacity(kind == .quiet ? 0.8 : 1))
-            .padding(.horizontal, isRound ? 0 : 13)
-            .frame(width: isRound ? CapsuleStyle.controlSize : nil, height: CapsuleStyle.controlSize)
+            .padding(.horizontal, isRound ? 0 : scale(13))
+            .frame(width: isRound ? scale(CapsuleStyle.controlSize) : nil, height: scale(CapsuleStyle.controlSize))
             .background(fill, in: Capsule())
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Capsule())

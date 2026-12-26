@@ -44,6 +44,8 @@ struct ShortcutSettingsView: View {
     @AppStorage(AppLanguage.key) private var language = AppLanguage.automatic
     @AppStorage(SearchEngine.key) private var searchEngine = SearchEngine.google
     @AppStorage(SearchOptions.calculationsKey) private var searchCalculates = true
+    @AppStorage(SearchOptions.timersKey) private var searchStartsTimers = true
+    @AppStorage(TimerSound.key) private var timerSound = TimerSound.value(from: .standard)
     @AppStorage(SearchOptions.filesKey) private var searchFindsFiles = false
     @AppStorage(CapsuleSizePreference.key) private var capsuleSize = 1.0
     /// Told the height that shows the whole page, every time it changes.
@@ -264,6 +266,40 @@ struct ShortcutSettingsView: View {
                     CapsuleLabel(title: tr("File e cartelle"), detail: filesDetail, detailLines: nil)
                 }
                 .modifier(SettingCapsule(systemImage: "folder.fill"))
+            }
+
+            section(tr("Timer")) {
+                Toggle(isOn: $searchStartsTimers) {
+                    CapsuleLabel(
+                        title: tr("Timer nella ricerca magica"),
+                        detail: tr("Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli."),
+                        detailLines: nil
+                    )
+                }
+                .modifier(SettingCapsule(systemImage: "timer"))
+
+                HStack(spacing: CapsuleStyle.spacing) {
+                    CapsuleLabel(
+                        title: tr("Suoneria"),
+                        detail: tr("Suona per un minuto, o finché non la fermi."),
+                        detailLines: nil
+                    )
+                    Button { TimerSound.play(timerSound) } label: { Image(systemName: "play.fill") }
+                        .buttonStyle(CapsuleButtonStyle(kind: .quiet, isRound: true))
+                        .disabled(timerSound == TimerSound.silent)
+                        .help(tr("Ascolta la suoneria"))
+                        .accessibilityLabel(tr("Ascolta la suoneria"))
+                    ChoiceMenu(
+                        label: tr("Suoneria"),
+                        selection: Binding(get: { timerSound }, set: { sound in
+                            timerSound = sound
+                            TimerSound.play(sound)
+                        }),
+                        choices: TimerSound.all() + [TimerSound.silent],
+                        title: TimerSound.title
+                    )
+                }
+                .modifier(SettingCapsule(systemImage: "bell.fill"))
             }
 
             section(tr("Parole chiave")) {

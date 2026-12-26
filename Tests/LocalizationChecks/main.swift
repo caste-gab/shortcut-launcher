@@ -90,8 +90,8 @@ let untranslated: Set<String> = [
     "CFBundleShortVersionString", "LSMinimumSystemVersion", "ShortcutLauncher", "User-Agent",
     "while /bin/kill -0 ", " 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open ",
     "Library", "Library/Mobile Documents/com~apple~CloudDocs", "iCloud Drive", "Pods", "DerivedData", "Shortcut Launcher", "ShortcutLauncherV2", "OK", "English", "Italiano", "Español",
-    // The first keywords of the search, the size of an image, and what stands for the arrow in "10 km → mi".
-    "YouTube", "Wikipedia", "Google Maps", "\u{FFFC} px", " in ",
+    // The sound of a timer, the first keywords of the search, the size of an image, and what stands for the arrow in "10 km → mi".
+    "Glass", "Library/Sounds", "YouTube", "Wikipedia", "Google Maps", "\u{FFFC} px", " in ",
     "Google", "DuckDuckGo", "Bing", "Ecosia", "Brave Search", "Qwant",
     "Cerca online", "Cerca app e web", "Search apps and web", "Buscar apps y web", "AppleLanguages", "APPL", "Contents/Resources", "InfoPlist.loctable",
     "CFBundleDisplayName", "CFBundleName", "CFBundlePackageType",
@@ -161,7 +161,7 @@ func checkTranslations(root: URL) throws {
             "\(language): every value of a text appears in its translation"
         )
     }
-    let sameInItalian: Set<String> = ["App", "File", "Hotkey", "Hotkey %@"]
+    let sameInItalian: Set<String> = ["App", "File", "Hotkey", "Hotkey %@", "Timer"]
     for language in ["en", "es"] {
         checkEmpty(
             tables[language]!.filter { $0.key == $0.value && !sameInItalian.contains($0.key) }.map(\.key).sorted(),

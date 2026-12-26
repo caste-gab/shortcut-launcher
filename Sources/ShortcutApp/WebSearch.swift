@@ -56,9 +56,11 @@ enum SearchEngine: String, CaseIterable, Identifiable {
 /// What the capsule finds besides the apps and the web.
 struct SearchOptions: Equatable {
     static let calculationsKey = "searchCalculations"
+    static let timersKey = "searchTimers"
     static let filesKey = "searchFiles"
 
     var calculates = false
+    var startsTimers = false
     var findsFiles = false
     var keywords: [SearchKeyword] = []
 
@@ -67,6 +69,7 @@ struct SearchOptions: Equatable {
     static func value(from defaults: UserDefaults) -> SearchOptions {
         SearchOptions(
             calculates: defaults.object(forKey: calculationsKey) as? Bool ?? true,
+            startsTimers: defaults.object(forKey: timersKey) as? Bool ?? true,
             findsFiles: defaults.bool(forKey: filesKey),
             keywords: SearchKeyword.value(from: defaults)
         )
@@ -77,6 +80,8 @@ enum SearchResult: Identifiable, Equatable {
     case site(text: String, keyword: SearchKeyword, url: URL)
     case calculation(Calculation)
     case conversion(UnitConversion)
+    case startTimer(duration: TimeInterval, name: String)
+    case timer(RunningTimer)
     case shortcut(ShortcutDefinition)
     case application(InstalledApplication)
     case file(FoundFile)
@@ -86,6 +91,8 @@ enum SearchResult: Identifiable, Equatable {
         switch self {
         case .site: "site"
         case .calculation, .conversion: "calculation"
+        case .startTimer(let duration, _): "start-\(duration)"
+        case .timer(let timer): "timer-\(timer.id)"
         case .shortcut(let shortcut): "shortcut-\(shortcut.id)"
         case .application(let application): application.url.path
         case .file(let file): file.id
@@ -96,7 +103,7 @@ enum SearchResult: Identifiable, Equatable {
     /// What the result opens: an app, a file, or a web page. The others do something else.
     var url: URL? {
         switch self {
-        case .calculation, .conversion, .shortcut: nil
+        case .calculation, .conversion, .startTimer, .timer, .shortcut: nil
         case .application(let application): application.url
         case .file(let file): file.url
         case .site(_, _, let url), .web(_, let url): url
@@ -106,7 +113,7 @@ enum SearchResult: Identifiable, Equatable {
     var isInFinder: Bool {
         switch self {
         case .application, .file: true
-        case .site, .calculation, .conversion, .shortcut, .web: false
+        case .site, .calculation, .conversion, .startTimer, .timer, .shortcut, .web: false
         }
     }
 }
@@ -130,6 +137,8 @@ final class WebSearchModel: ObservableObject {
     static let listInset: CGFloat = 6
     /// The rows in sight. More files can be reached by scrolling, the other results always fit.
     private static let mostRows = 8
+    /// Offered when the user has not written how long.
+    private static let usualDurations: [TimeInterval] = [5 * 60, 10 * 60, 25 * 60]
     /// The room the capsule needs at its normal size.
     static let largestSize = size(rows: mostRows, scale: CapsuleScale())
 
@@ -157,6 +166,10 @@ final class WebSearchModel: ObservableObject {
             fileSearch = nil
             if let fileQuery { startFileSearch(fileQuery) } else { update(keeping: nil) }
         }
+    }
+    /// The running timers, listed when the user writes about them.
+    var timers: [RunningTimer] = [] {
+        didSet { if fileQuery == nil { update(keeping: selected?.id) } }
     }
     var applications: [InstalledApplication] {
         // Return must keep opening what the user is looking at.
@@ -261,6 +274,10 @@ final class WebSearchModel: ObservableObject {
         if let site = site(for: text) {
             // The user said where to search: only the ordinary search is left as an alternative.
             results = [site, web].compactMap { $0 }
+        } else if options.startsTimers, let request = TimerRequest(text) {
+            results = results(for: request)
+                + matchingShortcutsAndApplications(shortcuts, applications, query: text)
+                + [web].compactMap { $0 }
         } else {
             results = [result(of: text)].compactMap { $0 }
                 + matchingShortcutsAndApplications(shortcuts, applications, query: text)
@@ -277,6 +294,15 @@ final class WebSearchModel: ObservableObject {
             return .site(text: search, keyword: keyword, url: url)
         }
         return nil
+    }
+
+    /// A new timer comes first when its duration is known, otherwise after the ones that are running.
+    private func results(for request: TimerRequest) -> [SearchResult] {
+        let running = timers.map(SearchResult.timer)
+        guard let duration = request.duration else {
+            return running + Self.usualDurations.map { .startTimer(duration: $0, name: request.name) }
+        }
+        return [.startTimer(duration: duration, name: request.name)] + running
     }
 
     private func result(of text: String) -> SearchResult? {
@@ -325,9 +351,10 @@ final class WebSearchCoordinator {
     private let size: @MainActor () -> CGFloat
     private let copy: @MainActor (String) -> Void
     private let showInFinder: @MainActor (URL) -> Void
+    private let timers: TimerCenter
     private let catalog: ApplicationCatalog
     private let files = FileIndex()
-    private var catalogUpdates: AnyCancellable?
+    private var updates: Set<AnyCancellable> = []
 
     init(
         pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },
@@ -339,6 +366,7 @@ final class WebSearchCoordinator {
             NSPasteboard.general.setString(text, forType: .string)
         },
         showInFinder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
+        timers: TimerCenter,
         catalog: ApplicationCatalog
     ) {
         presenter = FloatingCapsulePresenter(pointerLocation: pointerLocation)
@@ -347,10 +375,13 @@ final class WebSearchCoordinator {
         self.size = size
         self.copy = copy
         self.showInFinder = showInFinder
+        self.timers = timers
         self.catalog = catalog
     }
 
+    /// `text` is already written in the field when the capsule opens.
     func toggle(
+        text: String = "",
         shortcuts: [ShortcutDefinition] = [],
         onRun: @escaping @MainActor (UUID) -> Void = { _ in },
         onOpen: @escaping @MainActor (URL) -> Void
@@ -363,7 +394,12 @@ final class WebSearchCoordinator {
             engine: engine(), applications: catalog.applications, shortcuts: shortcuts, options: options(),
             scale: presenter.scale(chosen: size(), fitting: WebSearchModel.largestSize), files: files
         )
-        catalogUpdates = catalog.$applications.dropFirst().sink { [weak model] in model?.applications = $0 }
+        model.timers = timers.timers
+        model.query = text
+        updates = [
+            catalog.$applications.dropFirst().sink { [weak model] in model?.applications = $0 },
+            timers.$timers.dropFirst().sink { [weak model] in model?.timers = $0 }
+        ]
         let open: @MainActor (SearchResult, NSEvent.ModifierFlags) -> Void = { [weak self] result, modifiers in
             guard let self else { return }
             // A shortcut may open another capsule, which needs the keyboard.
@@ -371,16 +407,21 @@ final class WebSearchCoordinator {
             switch result {
             case .calculation(let calculation): copy(calculation.copied())
             case .conversion(let conversion): copy(conversion.copied())
+            case .startTimer(let duration, let name): timers.start(duration: duration, name: name)
             case .shortcut(let shortcut): onRun(shortcut.id)
-            case .site, .application, .file, .web: break
+            // Return on a running timer only closes the capsule: removing it by mistake would be easy.
+            case .timer, .site, .application, .file, .web: break
             }
             guard let url = result.url else { return }
             if modifiers.contains(.command), result.isInFinder { showInFinder(url) } else { onOpen(url) }
         }
         presenter.show(
             size: model.largestSize,
-            onKeyDown: { event in
+            onKeyDown: { [timers] event in
                 switch event.keyCode {
+                case 51 where event.modifierFlags.contains(.command):
+                    guard case .timer(let timer) = model.selected else { return false }
+                    timers.remove(timer.id)
                 case 125: model.moveSelection(by: 1)
                 case 126: model.moveSelection(by: -1)
                 case 36, 76: if let result = model.selected { open(result, event.modifierFlags) }
@@ -389,7 +430,7 @@ final class WebSearchCoordinator {
                 return true
             },
             onModifiersChange: { model.isCommandDown = $0.contains(.command) },
-            content: WebSearchView(model: model) { open($0, NSEvent.modifierFlags) }
+            content: WebSearchView(model: model, removeTimer: timers.remove) { open($0, NSEvent.modifierFlags) }
         )
     }
 
@@ -400,6 +441,7 @@ final class WebSearchCoordinator {
 
 struct WebSearchView: View {
     @ObservedObject var model: WebSearchModel
+    var removeTimer: (UUID) -> Void = { _ in }
     let open: (SearchResult) -> Void
 
     private var scale: CapsuleScale { model.scale }
@@ -424,7 +466,8 @@ struct WebSearchView: View {
                                 result: result,
                                 engine: model.engine,
                                 isSelected: index == model.selection,
-                                isCommandDown: model.isCommandDown
+                                isCommandDown: model.isCommandDown,
+                                removeTimer: removeTimer
                             ) {
                                 open(result)
                             }
@@ -467,6 +510,7 @@ private struct SearchResultRow: View {
     let engine: SearchEngine
     let isSelected: Bool
     let isCommandDown: Bool
+    let removeTimer: (UUID) -> Void
     let open: () -> Void
     // The pointer only highlights: the capsule opens under it, so it must not change what Return opens.
     @StateObject private var hover = CapsuleHover()
@@ -491,6 +535,17 @@ private struct SearchResultRow: View {
                     CapsuleChip(systemImage: "equal", isSelected: isSelected)
                     CapsuleLabel(title: conversion.formatted())
                     kind(tr("Copia risultato"))
+                case .startTimer(let duration, let name):
+                    CapsuleChip(systemImage: "timer", isSelected: isSelected)
+                    CapsuleLabel(title: [TimerRequest.written(duration), name].filter { !$0.isEmpty }.joined(separator: " · "))
+                    kind(tr("Avvia timer"))
+                case .timer(let timer):
+                    CapsuleChip(systemImage: "hourglass", isSelected: isSelected)
+                    CapsuleLabel(title: timer.title)
+                    if isSelected { kind("⌘⌫") }
+                    TimeLeft(timer: timer)
+                    // The button to remove it goes here, over this one.
+                    Color.clear.frame(width: scale(24), height: 1)
                 case .shortcut(let shortcut):
                     CapsuleChip(systemImage: ShortcutActionChoice(shortcut.action).systemImage, isSelected: isSelected)
                     CapsuleLabel(title: shortcut.name)
@@ -529,6 +584,22 @@ private struct SearchResultRow: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            if case .timer(let timer) = result {
+                Button { removeTimer(timer.id) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: scale.font(10), weight: .bold))
+                        .foregroundStyle(.white.opacity(0.86))
+                        .frame(width: scale(24), height: scale(24))
+                        .background(.white.opacity(0.1), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, scale(10))
+                .help(tr("Togli il timer ⌘⌫"))
+                .accessibilityLabel(tr("Togli \(timer.title)"))
+            }
+        }
         .onHover { hover.isInside = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -556,5 +627,21 @@ private struct SearchResultRow: View {
             .font(.system(size: scale.font(11)))
             .foregroundStyle(CapsuleStyle.secondaryText)
             .fixedSize()
+    }
+}
+
+/// The time left of a timer, counting down.
+struct TimeLeft: View {
+    @Environment(\.capsuleScale) private var scale
+    let timer: RunningTimer
+
+    var body: some View {
+        // Beats when the seconds of this timer change.
+        TimelineView(.periodic(from: timer.end.addingTimeInterval(-timer.duration), by: 1)) { context in
+            Text(TimerRequest.countdown(timer.remaining(at: context.date)))
+                .font(.system(size: scale.font(13), weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .fixedSize()
+        }
     }
 }

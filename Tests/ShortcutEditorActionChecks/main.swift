@@ -735,6 +735,11 @@ enum ShortcutEditorActionChecks {
             "circle menu centers on the cursor when it fits"
         )
 
+        check(
+            CircleMenuLayout.windowOrigin(cursor: CGPoint(x: 720.85, y: 450.3), visibleFrame: visibleFrame) == CGPoint(x: 491, y: 200),
+            "circle menu starts on a whole point, or macOS would make its window larger"
+        )
+
         let smallVisibleFrame = CGRect(x: 17, y: 31, width: 360, height: 320)
         let smallFrameScale = CircleMenuLayout.scale(fitting: smallVisibleFrame)
         let fittedSize = CGSize(
