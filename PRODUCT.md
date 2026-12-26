@@ -41,6 +41,7 @@ The app starts with no predefined shortcuts and guides the user to create the fi
 - A quick search opens at the pointer with its own global hotkey (`⌘⇧Space`, changeable in Settings) and runs the chosen shortcut.
 - The menu bar menu lists the saved shortcuts with their hotkeys and runs them without opening the window.
 - Shortcuts are stored locally on the Mac.
+- The app looks for new versions in the releases of the public GitHub repository: every day, week (default), or month, or never. It announces a new version once with a notification and in the menu bar menu, and installs it only when the user clicks Update in Settings. It installs a file only when its SHA-256 fingerprint, version, and signature are right.
 
 ## Brand Commitments
 

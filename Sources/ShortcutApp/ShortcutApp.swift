@@ -37,6 +37,9 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         configureStatusItem()
         model.onLanguageChange = { [weak self] in self?.updateLanguage() }
         model.onLaunchFailure = { [weak self] in self?.showMainWindow(nil) }
+        model.updateNotifications.onOpen = { [weak self] in self?.showSettings(nil) }
+        model.updateNotifications.start()
+        model.updater.start()
         settingsShortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard settingsShortcutMatches(event) else { return event }
             self?.showSettings(nil)
@@ -61,6 +64,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
 
     func applicationDidBecomeActive(_ notification: Notification) {
         model.refreshLoginItemStatus()
+        model.updateNotifications.refresh()
     }
 
     private func configureMainMenu() {
@@ -139,9 +143,11 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             menu,
             shortcuts: model.shortcuts,
             searchHotKey: model.quickSearchIsActive ? model.quickSearchHotKey : nil,
+            newVersion: model.updater.release?.version.description,
             target: self,
             searchAction: #selector(openQuickSearch(_:)),
-            runAction: #selector(launchShortcut(_:))
+            runAction: #selector(launchShortcut(_:)),
+            updateAction: #selector(showSettings(_:))
         )
     }
 
@@ -228,6 +234,8 @@ final class ShortcutAppModel: ObservableObject {
     let applicationCatalog: ApplicationCatalog
     let webSearch: WebSearchCoordinator
     let quickSearchRecorder = HotKeyRecorder()
+    let updateNotifications: UpdateNotifications
+    let updater: AppUpdater
     /// Errors appear in the main window, which may be closed when a shortcut starts from elsewhere.
     var onLaunchFailure: (() -> Void)?
     var onLanguageChange: (() -> Void)?
@@ -257,6 +265,9 @@ final class ShortcutAppModel: ObservableObject {
         let applicationCatalog = ApplicationCatalog()
         self.applicationCatalog = applicationCatalog
         webSearch = WebSearchCoordinator(catalog: applicationCatalog)
+        let updateNotifications = UpdateNotifications()
+        self.updateNotifications = updateNotifications
+        updater = AppUpdater(notify: updateNotifications.announce)
         let supportURL = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ShortcutLauncherV2", isDirectory: true)
@@ -295,6 +306,11 @@ final class ShortcutAppModel: ObservableObject {
                 message: error.localizedDescription
             )
         }
+    }
+
+    func setUpdateFrequency(_ frequency: UpdateFrequency) {
+        updater.setFrequency(frequency)
+        if frequency != .never { updateNotifications.requestPermission() }
     }
 
     func setLanguage(_ language: AppLanguage) {

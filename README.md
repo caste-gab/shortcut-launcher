@@ -92,9 +92,14 @@ Write a command and read its output in the same capsule. It stays in the folder 
 
 Choose the language, the search engine, the quick search hotkey, and the size of the Terminal capsule. The app can open at login and stay out of the Dock. You can also export your shortcuts to a JSON file, and import them without replacing the ones you have.
 
+### Updates
+
+The app looks for a new version every day, week, or month, or only when you ask, and sends a notification when it finds one. To install it, open Settings and click **Update**: the app downloads the new version from this page, checks that the file is the published one, replaces itself, and opens again. Your shortcuts and settings stay.
+
 ## Good to know
 
 - Hotkeys work while the app is open, even with all its windows closed.
+- After an update, macOS can ask again for the permission to read the selection in the Finder.
 - If a shortcut and the quick search have the same hotkey, the shortcut wins.
 - Exported files contain the full paths of your apps and files, so check them before you share them.
 - Each Terminal command runs in its own shell with your user's permissions, so variables and aliases do not carry over. Interactive programs such as `sudo`, `vim`, or `python3` are not supported.
@@ -104,6 +109,7 @@ Choose the language, the search engine, the quick search hotkey, and the size of
 
 - There are no accounts and no analytics. Your shortcuts are one file on your Mac: `~/Library/Application Support/ShortcutLauncherV2/shortcuts.json`.
 - Searches, the list of apps, and Terminal commands are not saved.
+- To look for updates, the app asks GitHub for the latest version. It sends nothing about you or your shortcuts, and you can turn the automatic check off.
 - A web search goes to the engine you chose, through your browser, only when you open that result.
 - The first conversion asks for permission to read the selection in the Finder.
 

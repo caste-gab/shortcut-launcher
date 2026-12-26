@@ -86,6 +86,9 @@ func literals(in source: String, file: String) -> [Literal] {
 
 /// Names and technical texts that are the same in every language.
 let untranslated: Set<String> = [
+    // The updates: names in the property list of an app, the request to GitHub, and the command that reopens the app.
+    "CFBundleShortVersionString", "LSMinimumSystemVersion", "ShortcutLauncher", "User-Agent",
+    "while /bin/kill -0 ", " 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open ",
     "Shortcut Launcher", "ShortcutLauncherV2", "OK", "English", "Italiano", "Español",
     "Google", "DuckDuckGo", "Bing", "Ecosia", "Brave Search", "Qwant",
     "Cerca online", "AppleLanguages", "APPL", "Contents/Resources", "InfoPlist.loctable",

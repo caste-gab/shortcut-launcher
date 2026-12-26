@@ -53,10 +53,13 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
 /// The text in the language of the app. Every text the user can read goes through here:
 /// LocalizationChecks looks for the ones that do not.
 public func tr(_ text: String.LocalizationValue) -> String {
+    translate(text, to: currentLanguageCode())
+}
+
+public func currentLanguageCode() -> String {
     let defaults = UserDefaults.standard
-    let code = AppLanguage.value(from: defaults)
+    return AppLanguage.value(from: defaults)
         .code(preferences: defaults.stringArray(forKey: "AppleLanguages") ?? Locale.preferredLanguages)
-    return translate(text, to: code)
 }
 
 public func translate(_ text: String.LocalizationValue, to code: String, in resources: Bundle = .main) -> String {

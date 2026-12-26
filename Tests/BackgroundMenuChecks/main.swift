@@ -10,9 +10,11 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
 final class MenuTarget: NSObject {
     var ran: [UUID] = []
     var searches = 0
+    var updates = 0
     @objc func openMain(_ sender: Any?) {}
     @objc func openSettings(_ sender: Any?) {}
     @objc func search(_ sender: Any?) { searches += 1 }
+    @objc func update(_ sender: Any?) { updates += 1 }
     @objc func run(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? UUID { ran.append(id) }
     }
@@ -29,14 +31,16 @@ func runChecks() {
     )
     let baseTitles = menu.items.map(\.title)
     let searchHotKey = ShortcutHotKey(keyCode: 49, modifiers: [.command, .shift], keyLabel: " ")
-    func update(_ shortcuts: [ShortcutDefinition], searchHotKey: ShortcutHotKey?) {
+    func update(_ shortcuts: [ShortcutDefinition], searchHotKey: ShortcutHotKey?, newVersion: String? = nil) {
         updateBackgroundMenu(
             menu,
             shortcuts: shortcuts,
             searchHotKey: searchHotKey,
+            newVersion: newVersion,
             target: target,
             searchAction: #selector(MenuTarget.search(_:)),
-            runAction: #selector(MenuTarget.run(_:))
+            runAction: #selector(MenuTarget.run(_:)),
+            updateAction: #selector(MenuTarget.update(_:))
         )
     }
 
@@ -92,6 +96,18 @@ func runChecks() {
     check(menu.items[2].keyEquivalent.isEmpty, "an unavailable quick search hotkey is not shown")
     update([], searchHotKey: nil)
     check(menu.items.map(\.title) == baseTitles, "deleting the last shortcut restores the usual menu")
+
+    update([], searchHotKey: nil, newVersion: "0.2.0")
+    check(
+        menu.items.map(\.title) == ["Aggiorna alla versione 0.2.0…", ""] + baseTitles && menu.items[1].isSeparatorItem,
+        "a new version comes first, even without shortcuts"
+    )
+    menu.performActionForItem(at: 0)
+    check(target.updates == 1, "the new version can be opened from the menu")
+    update([music], searchHotKey: nil, newVersion: "0.2.0")
+    check(menu.items.map(\.title).prefix(3) == ["Aggiorna alla versione 0.2.0…", "", "Musica"], "the shortcuts follow the new version")
+    update([], searchHotKey: nil)
+    check(menu.items.map(\.title) == baseTitles, "after the update the menu is the usual one")
 }
 
 MainActor.assumeIsolated { runChecks() }

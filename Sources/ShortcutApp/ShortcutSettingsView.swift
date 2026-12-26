@@ -3,7 +3,9 @@ import ShortcutCore
 import SwiftUI
 
 struct ShortcutSettingsView: View {
-    @ObservedObject var model: ShortcutAppModel
+    @ObservedObject private var model: ShortcutAppModel
+    @ObservedObject private var updater: AppUpdater
+    @ObservedObject private var updateNotifications: UpdateNotifications
     @AppStorage(DockIconPreference.key) private var showAppInDock = true
     @AppStorage(ConversionMenuPreference.key) private var keepConversionMenuOpen = true
     @AppStorage(AppLanguage.key) private var language = AppLanguage.automatic
@@ -11,6 +13,12 @@ struct ShortcutSettingsView: View {
     @AppStorage(TerminalCapsulePreference.key) private var terminalCapsuleScale = 1.0
 
     static let width: CGFloat = 480
+
+    init(model: ShortcutAppModel) {
+        self.model = model
+        updater = model.updater
+        updateNotifications = model.updateNotifications
+    }
 
     var body: some View {
         ScrollView {
@@ -33,6 +41,42 @@ struct ShortcutSettingsView: View {
                         CapsuleLabel(title: tr("Avvia al login"), detail: loginDetail, detailLines: nil)
                     }
                     .modifier(SettingCapsule(systemImage: "power"))
+                }
+
+                section(tr("Aggiornamenti")) {
+                    HStack(spacing: CapsuleStyle.spacing) {
+                        CapsuleLabel(
+                            title: tr("Versione \(updater.version.description)"),
+                            detail: updateDetail,
+                            detailLines: nil
+                        )
+                        if let release = updater.release {
+                            Button(tr("Novità")) { NSWorkspace.shared.open(release.page) }
+                                .buttonStyle(CapsuleButtonStyle())
+                            Button(tr("Aggiorna")) { Task { await updater.install() } }
+                                .buttonStyle(CapsuleButtonStyle(kind: .primary))
+                        } else {
+                            Button(tr("Controlla ora")) { Task { await updater.check() } }
+                                .buttonStyle(CapsuleButtonStyle())
+                        }
+                    }
+                    .disabled(updater.activity != .none)
+                    .modifier(SettingCapsule(systemImage: "arrow.down.circle.fill"))
+
+                    HStack(spacing: 10) {
+                        CapsuleLabel(
+                            title: tr("Controlla automaticamente"),
+                            detail: frequencyDetail,
+                            detailLines: nil
+                        )
+                        ChoiceMenu(
+                            label: tr("Controlla automaticamente"),
+                            selection: Binding(get: { updater.frequency }, set: model.setUpdateFrequency),
+                            choices: UpdateFrequency.allCases,
+                            title: \.title
+                        )
+                    }
+                    .modifier(SettingCapsule(systemImage: "bell.fill"))
                 }
 
                 section(tr("Lingua")) {
@@ -172,6 +216,33 @@ struct ShortcutSettingsView: View {
             Button("OK", role: .cancel, action: model.dismissSettingsError)
         } message: {
             Text(model.settingsError?.message ?? "")
+        }
+    }
+
+    private var updateDetail: String {
+        switch updater.activity {
+        case .checking: return tr("Controllo in corso…")
+        case .installing: return tr("Scarico e installo l’aggiornamento…")
+        case .none: break
+        }
+        if let problem = updater.problem { return problem.localizedDescription }
+        if let release = updater.release {
+            return tr("È disponibile la \(release.version.description). Dopo l’aggiornamento l’app si riapre da sola.")
+        }
+        guard let lastCheck = updater.lastCheck else { return tr("Controlla se c’è una versione più recente.") }
+        let date = lastCheck.formatted(
+            .dateTime.day().month().hour().minute().locale(Locale(identifier: currentLanguageCode()))
+        )
+        return tr("È la versione più recente. Ultimo controllo: \(date).")
+    }
+
+    private var frequencyDetail: String {
+        if updater.frequency == .never {
+            tr("L’app controlla solo quando lo chiedi tu.")
+        } else if updateNotifications.areRefused {
+            tr("Le notifiche sono disattivate: attivale in Impostazioni di Sistema → Notifiche.")
+        } else {
+            tr("Arriva una notifica quando c’è una nuova versione.")
         }
     }
 

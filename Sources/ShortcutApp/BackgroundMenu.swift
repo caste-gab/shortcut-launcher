@@ -4,23 +4,31 @@ import ShortcutCore
 private let shortcutSectionTag = 1
 private let longestMenuTitle = 40
 
-/// Puts the shortcuts and the quick search above the usual items of the menu bar menu.
+/// Puts a new version, the shortcuts, and the quick search above the usual items of the menu bar menu.
 /// Called every time the menu opens, so it always shows the current shortcuts.
 @MainActor
 func updateBackgroundMenu(
     _ menu: NSMenu,
     shortcuts: [ShortcutDefinition],
     searchHotKey: ShortcutHotKey?,
+    newVersion: String?,
     target: AnyObject,
     searchAction: Selector,
-    runAction: Selector
+    runAction: Selector,
+    updateAction: Selector
 ) {
     for item in menu.items where item.tag == shortcutSectionTag {
         menu.removeItem(item)
     }
-    guard !shortcuts.isEmpty else { return }
 
-    var section = shortcuts.map { shortcut in
+    var section: [NSMenuItem] = []
+    if let newVersion {
+        section.append(NSMenuItem(
+            title: tr("Aggiorna alla versione \(newVersion)…"), action: updateAction, keyEquivalent: ""
+        ))
+        section.append(.separator())
+    }
+    section += shortcuts.map { shortcut in
         let item = NSMenuItem(title: menuTitle(shortcut.name), action: runAction, keyEquivalent: "")
         item.representedObject = shortcut.id
         item.image = NSImage(
@@ -30,10 +38,12 @@ func updateBackgroundMenu(
         item.show(shortcut.hotKey)
         return item
     }
-    section.append(.separator())
-    let searchItem = NSMenuItem(title: tr("Cerca shortcut…"), action: searchAction, keyEquivalent: "")
-    if let searchHotKey { searchItem.show(searchHotKey) }
-    section.append(searchItem)
+    if !shortcuts.isEmpty {
+        section.append(.separator())
+        let searchItem = NSMenuItem(title: tr("Cerca shortcut…"), action: searchAction, keyEquivalent: "")
+        if let searchHotKey { searchItem.show(searchHotKey) }
+        section.append(searchItem)
+    }
 
     for (index, item) in section.enumerated() {
         item.tag = shortcutSectionTag
