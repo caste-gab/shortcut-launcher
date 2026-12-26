@@ -16,7 +16,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/hero.webp" width="830" alt="Press the keys. It opens. The keys Command, Shift, and Space, and the quick search with a list of shortcuts">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero.webp">
+    <img src="docs/images/hero.gif" width="830" alt="Press the keys. It opens. The keys Command, Shift, and Space go down one after the other, and the quick search appears with a list of shortcuts">
+  </picture>
 </p>
 
 ## Install
@@ -86,6 +89,8 @@ Hold `⌘` while you press `Return` or click to show an app or a file in the Fin
 
 **Calculations.** Type a calculation to see its result, and press `Return` to copy it.
 
+<img src="docs/images/calculate.gif" width="830" alt="Math? Just type it. The search capsule shows 10 for √(9+16)*2 and 12 for 15% of 80, and Return copies the result">
+
 | Type | To get |
 | --- | --- |
 | `12*8`, `(2+3)/4`, `2^10`, `10 mod 3` | The usual operations and powers |
@@ -120,7 +125,10 @@ The new file is saved next to the original, and nothing is overwritten. GPS posi
 
 ### Terminal command
 
-<img src="docs/images/terminal.webp" width="830" alt="The Terminal capsule with three commands and their output">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/terminal.webp">
+  <img src="docs/images/terminal.gif" width="830" alt="A Terminal anywhere. The capsule runs cd Projects, ls, and cat Notes.md, and shows their output">
+</picture>
 
 Write a command and read its output in the same capsule. It stays in the folder you moved to with `cd`, and your earlier commands stay visible until you close it.
 
