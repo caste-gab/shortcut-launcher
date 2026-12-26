@@ -7,6 +7,7 @@
 "Aggiorna alla versione %@…" = "Update to version %@…";
 "Aggiornamenti" = "Updates";
 "Aggiungi" = "Add";
+"Aggiungi agli appunti" = "Add to notes";
 "Aggiungi quello che vuoi aprire" = "Add what you want to open";
 "Aggiungi un file o una cartella" = "Add a file or a folder";
 "Aggiungi un sito" = "Add a website";
@@ -19,8 +20,10 @@
 "Annulla" = "Cancel";
 "Annulla (modifica)" = "Undo";
 "App" = "App";
-"App, shortcut, siti, calcoli, timer e, con !, i file. Si regola nelle Impostazioni." = "Apps, shortcuts, websites, calculations, timers, and files with !. You can adjust it in Settings.";
+"App, shortcut, siti, calcoli, timer, con ! i file e con \" gli appunti. Si regola nelle Impostazioni." = "Apps, shortcuts, websites, calculations, timers, notes with \", and files with !. You can adjust it in Settings.";
 "Applicazione" = "App";
+"Appunti" = "Notes";
+"Appunti nella ricerca magica" = "Notes in Magic search";
 "Apri app · %@" = "Open app · %@";
 "Apri app, siti e file con un clic o una combinazione di tasti." = "Open apps, websites, and files with a click or a key combination.";
 "Apri browser" = "Open browser";
@@ -55,7 +58,9 @@
 "Cerca shortcut" = "Search shortcuts";
 "Cerca shortcut…" = "Search shortcuts…";
 "Cerca su %@" = "Search %@";
+"Cerca, ! per i file, \" per gli appunti" = "Search, ! for files, \" for notes";
 "Cerca, o scrivi ! per i file" = "Search, or type ! for files";
+"Cerca, o scrivi \" per gli appunti" = "Search, or type \" for notes";
 "Cerco i formati disponibili…" = "Looking for available formats…";
 "Cerco nella tua cartella utente…" = "Looking in your home folder…";
 "Chiudi (Esc)" = "Close (Esc)";
@@ -107,6 +112,7 @@
 "Fai clic per aggiornare Shortcut Launcher." = "Click to update Shortcut Launcher.";
 "Ferma" = "Stop";
 "File" = "File";
+"File degli appunti" = "File with the notes";
 "File e cartelle" = "Files and folders";
 "File o cartella" = "File or folder";
 "File sorgente %@" = "Source file %@";
@@ -135,6 +141,7 @@
 "Impossibile aggiornare l’avvio al login" = "Could not change opening at login";
 "Impossibile avviare il comando: %@" = "Could not start the command: %@";
 "Impossibile caricare le shortcut" = "Could not load the shortcuts";
+"Impossibile usare questo file per gli appunti" = "This file cannot be used for the notes";
 "Impostazioni" = "Settings";
 "Impostazioni…" = "Settings…";
 "Impostazioni ⌘," = "Settings ⌘,";
@@ -177,6 +184,7 @@
 "Mostra nel Finder" = "Show in Finder";
 "Motore di ricerca" = "Search engine";
 "Nella capsula scrivi ! e il nome, per esempio !fattura. macOS ti chiede il permesso di vedere le tue cartelle." = "In the capsule type ! and the name, such as !invoice. macOS asks you for permission to see your folders.";
+"Nella capsula scrivi \" e l’appunto, per esempio \"comprare il latte. Solo \" mostra gli ultimi." = "In the capsule, type \" and the note, such as \"buy milk. Just \" shows the last ones.";
 "Nella ricerca magica scrivi la parola e poi cosa cercare, per esempio yt gatti." = "In Magic search, type the keyword and then what to look for, such as yt cats.";
 "Nelle finestre, solo nelle icone, o tutto scuro." = "In the windows, only in the icons, or all dark.";
 "Nell’indirizzo manca %@, che segna il posto della ricerca." = "The address needs %@, which marks where the search goes.";
@@ -195,6 +203,7 @@
 "Non riesco a leggere %@." = "Cannot read %@.";
 "Non riesco a leggere le shortcut salvate: %@" = "Could not read the saved shortcuts: %@";
 "Non riesco a scaricare l’aggiornamento. Verifica la connessione e riprova." = "Could not download the update. Check the connection and try again.";
+"Non riesco a scrivere nel file degli appunti" = "The file with the notes cannot be changed";
 "Non riesco ad aprire «%@»." = "Could not open “%@”.";
 "Non riesco ad aprire il browser per la ricerca." = "Could not open the browser for the search.";
 "Non riesco ad aprire: %@." = "Cannot open: %@.";
@@ -241,9 +250,11 @@
 "Scegli…" = "Choose…";
 "Scegli il file da convertire" = "Choose the file to convert";
 "Scegli il lato più lungo · Esc per chiudere" = "Choose the longest side · Esc to close";
+"Scegli un file di testo, o la cartella dove crearlo" = "Choose a text file, or the folder for a new one";
 "Scegli un formato · Esc per chiudere" = "Choose a format · Esc to close";
 "Sceglierai il file da convertire quando attivi la shortcut." = "You will choose the file when you run the shortcut.";
 "Scrivi 12*8, √16, 15% di 80 o 10 km in miglia. Invio copia il risultato." = "Type 12*8, √16, 15% of 80, or 10 km to miles. Return copies the result.";
+"Scrivi cosa ricordare" = "Write what to remember";
 "Scrivi il nome di un file o di una cartella" = "Write the name of a file or folder";
 "Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli." = "Type timer 10 min pasta to start one, or just timer to see and remove them.";
 "Scrivi un comando…" = "Write a command…";
@@ -273,6 +284,9 @@
 "Togli" = "Remove";
 "Togli %@" = "Remove %@";
 "Togli il timer ⌘⌫" = "Remove the timer ⌘⌫";
+"Togli l’appunto ⌘⌫" = "Remove note ⌘⌫";
+"Tolto: rimettilo" = "Removed: put it back";
+"Tutti gli appunti" = "All notes";
 "Unisci in un PDF" = "Join in one PDF";
 "Vale per la ricerca, il Terminale e la conversione. Sposta il cursore per vedere un’anteprima." = "Applies to the search, Terminal, and conversion. Move the slider to see a preview.";
 "Versione %@" = "Version %@";

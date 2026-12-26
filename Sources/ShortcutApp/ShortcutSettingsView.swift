@@ -47,6 +47,7 @@ struct ShortcutSettingsView: View {
     @ObservedObject private var updater: AppUpdater
     @ObservedObject private var updateNotifications: UpdateNotifications
     @ObservedObject private var searchKeywords: SearchKeywordList
+    @ObservedObject private var notes: NoteBook
     @AppStorage(DockIconPreference.key) private var showAppInDock = true
     @AppStorage(HotKeyHidePreference.key) private var hotKeyHidesApp = true
     @AppStorage(ConversionMenuPreference.key) private var keepConversionMenuOpen = true
@@ -54,6 +55,7 @@ struct ShortcutSettingsView: View {
     @AppStorage(SearchEngine.key) private var searchEngine = SearchEngine.google
     @AppStorage(SearchOptions.calculationsKey) private var searchCalculates = true
     @AppStorage(SearchOptions.timersKey) private var searchStartsTimers = true
+    @AppStorage(SearchOptions.notesKey) private var searchTakesNotes = true
     @AppStorage(TimerSound.key) private var timerSound = TimerSound.value(from: .standard)
     @AppStorage(SearchOptions.filesKey) private var searchFindsFiles = false
     @AppStorage(AppLook.key) private var look = AppLook.initial
@@ -67,6 +69,7 @@ struct ShortcutSettingsView: View {
         updater = model.updater
         updateNotifications = model.updateNotifications
         searchKeywords = model.searchKeywords
+        notes = model.notes
         self.onHeightChange = onHeightChange
     }
 
@@ -337,6 +340,28 @@ struct ShortcutSettingsView: View {
                     )
                 }
                 .modifier(SettingCapsule(systemImage: "bell.fill", color: .coral))
+            }
+
+            section(tr("Appunti")) {
+                Toggle(isOn: $searchTakesNotes) {
+                    CapsuleLabel(
+                        title: tr("Appunti nella ricerca magica"),
+                        detail: tr("Nella capsula scrivi \" e l’appunto, per esempio \"comprare il latte. Solo \" mostra gli ultimi."),
+                        detailLines: nil
+                    )
+                }
+                .modifier(SettingCapsule(systemImage: "square.and.pencil", color: .sun))
+
+                HStack(spacing: 10) {
+                    CapsuleLabel(
+                        title: tr("File degli appunti"),
+                        detail: (notes.url.path as NSString).abbreviatingWithTildeInPath,
+                        detailLines: nil
+                    )
+                    Button(tr("Scegli…"), action: model.chooseNotesFile)
+                        .buttonStyle(CapsuleButtonStyle())
+                }
+                .modifier(SettingCapsule(systemImage: "doc.text.fill", color: .sun))
             }
 
             section(tr("Parole chiave")) {

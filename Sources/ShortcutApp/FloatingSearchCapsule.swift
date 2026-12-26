@@ -109,7 +109,7 @@ struct FloatingSearchField: View {
 
     var body: some View {
         HStack(spacing: scale(10)) {
-            CapsuleChip(systemImage: systemImage, color: systemImage == "folder" ? .sun : .pink)
+            CapsuleChip(systemImage: systemImage, color: systemImage == "magnifyingglass" ? .pink : .sun)
             TextField("", text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: scale.font(14), weight: .medium))

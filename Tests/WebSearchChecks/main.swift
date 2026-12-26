@@ -47,6 +47,7 @@ func capsuleFrame(in panel: NSPanel, size: CGFloat = 1) -> CGRect {
 
 /// Nothing is written in the settings of the user.
 let noTimers = TimerCenter(defaults: UserDefaults(suiteName: "WebSearchChecks-timers")!)
+let noNotes = NoteBook(standardFile: URL(fileURLWithPath: "/dev/null/notes.txt"), defaults: UserDefaults(suiteName: "WebSearchChecks-notes")!)
 
 func checkEngines() {
     let hosts = SearchEngine.allCases.compactMap { $0.url(for: "prova")?.host }
@@ -263,11 +264,12 @@ func checkOptions() async throws {
     defer { defaults.removePersistentDomain(forName: suite) }
     let first = SearchOptions.value(from: defaults)
     check(
-        first.calculates && first.startsTimers && !first.findsFiles && first.keywords == SearchKeyword.starters,
-        "at first calculations and timers are on, files are off, and there are some keywords"
+        first.calculates && first.startsTimers && first.takesNotes && !first.findsFiles && first.keywords == SearchKeyword.starters,
+        "at first calculations, timers, and notes are on, files are off, and there are some keywords"
     )
     defaults.set(false, forKey: SearchOptions.calculationsKey)
     defaults.set(false, forKey: SearchOptions.timersKey)
+    defaults.set(false, forKey: SearchOptions.notesKey)
     defaults.set(true, forKey: SearchOptions.filesKey)
     SearchKeyword.save([], to: defaults)
     check(SearchOptions.value(from: defaults) == SearchOptions(calculates: false, findsFiles: true), "every choice is remembered, also having no keywords")
@@ -440,7 +442,7 @@ func checkShortcuts() {
     var (ran, opened, panels): ([UUID], [URL], Int) = ([], [], -1)
     let coordinator = WebSearchCoordinator(
         pointerLocation: { CGPoint(x: area.midX, y: area.midY) }, engine: { .google }, options: { SearchOptions() },
-        timers: noTimers, catalog: ApplicationCatalog(applications: [calculator])
+        timers: noTimers, notes: noNotes, catalog: ApplicationCatalog(applications: [calculator])
     )
     coordinator.toggle(shortcuts: shortcuts, onRun: { panels = openPanels().count; ran.append($0) }) { opened.append($0) }
     settle()
@@ -459,7 +461,7 @@ func checkFinder() {
     let coordinator = WebSearchCoordinator(
         pointerLocation: { CGPoint(x: area.midX, y: area.midY) }, engine: { .google },
         options: { SearchOptions(calculates: true, findsFiles: false) }, copy: { copied.append($0) },
-        showInFinder: { shown.append($0) }, timers: noTimers, catalog: ApplicationCatalog(applications: [calculator])
+        showInFinder: { shown.append($0) }, timers: noTimers, notes: noNotes, catalog: ApplicationCatalog(applications: [calculator])
     )
     func search(_ text: String, flags: NSEvent.ModifierFlags) {
         coordinator.toggle { opened.append($0) }
@@ -499,7 +501,7 @@ func checkPlace() {
     for (y, place) in [(area.minY + 5, "bottom"), (area.midY, "middle"), (area.maxY - 5, "top")] {
         let coordinator = WebSearchCoordinator(
             pointerLocation: { CGPoint(x: area.midX, y: y) }, engine: { .google },
-            options: { SearchOptions(calculates: true, findsFiles: true) }, timers: noTimers, catalog: ApplicationCatalog()
+            options: { SearchOptions(calculates: true, findsFiles: true) }, timers: noTimers, notes: noNotes, catalog: ApplicationCatalog()
         )
         coordinator.toggle { _ in }
         settle()
@@ -521,7 +523,7 @@ func checkCopy() {
     let coordinator = WebSearchCoordinator(
         pointerLocation: { CGPoint(x: area.midX, y: area.midY) }, engine: { .google },
         options: { SearchOptions(calculates: true, findsFiles: false) }, copy: { copied.append($0) },
-        timers: noTimers, catalog: ApplicationCatalog()
+        timers: noTimers, notes: noNotes, catalog: ApplicationCatalog()
     )
     coordinator.toggle { opened.append($0) }
     settle()
@@ -545,7 +547,7 @@ func checkCapsule() {
     let calendar = InstalledApplication(name: "Calendar", url: URL(fileURLWithPath: "/Calendar.app"))
     let coordinator = WebSearchCoordinator(
         pointerLocation: { pointer }, engine: { engine.value },
-        timers: noTimers, catalog: ApplicationCatalog(applications: [calculator, calendar])
+        timers: noTimers, notes: noNotes, catalog: ApplicationCatalog(applications: [calculator, calendar])
     )
     var searched: [String] = []
     var panelsWhileSearching = -1
@@ -641,7 +643,7 @@ func checkCapsule() {
 
     let large = WebSearchCoordinator(
         pointerLocation: { pointer }, engine: { .google }, options: { SearchOptions() }, size: { 1.5 },
-        timers: noTimers, catalog: ApplicationCatalog(applications: [calculator, calendar])
+        timers: noTimers, notes: noNotes, catalog: ApplicationCatalog(applications: [calculator, calendar])
     )
     large.toggle { _ in }
     settle()

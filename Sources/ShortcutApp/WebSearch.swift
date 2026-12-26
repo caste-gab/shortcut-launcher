@@ -57,10 +57,12 @@ enum SearchEngine: String, CaseIterable, Identifiable {
 struct SearchOptions: Equatable {
     static let calculationsKey = "searchCalculations"
     static let timersKey = "searchTimers"
+    static let notesKey = "searchNotes"
     static let filesKey = "searchFiles"
 
     var calculates = false
     var startsTimers = false
+    var takesNotes = false
     var findsFiles = false
     var keywords: [SearchKeyword] = []
 
@@ -70,6 +72,7 @@ struct SearchOptions: Equatable {
         SearchOptions(
             calculates: defaults.object(forKey: calculationsKey) as? Bool ?? true,
             startsTimers: defaults.object(forKey: timersKey) as? Bool ?? true,
+            takesNotes: defaults.object(forKey: notesKey) as? Bool ?? true,
             findsFiles: defaults.bool(forKey: filesKey),
             keywords: SearchKeyword.value(from: defaults)
         )
@@ -82,6 +85,10 @@ enum SearchResult: Identifiable, Equatable {
     case conversion(UnitConversion)
     case startTimer(duration: TimeInterval, name: String)
     case timer(RunningTimer)
+    case newNote(String)
+    case note(QuickNote)
+    case restoreNote(QuickNote)
+    case notesFile(URL)
     case shortcut(ShortcutDefinition)
     case application(InstalledApplication)
     case file(FoundFile)
@@ -93,6 +100,10 @@ enum SearchResult: Identifiable, Equatable {
         case .calculation, .conversion: "calculation"
         case .startTimer(let duration, _): "start-\(duration)"
         case .timer(let timer): "timer-\(timer.id)"
+        case .newNote: "new-note"
+        case .note(let note): "note-\(note.id)"
+        case .restoreNote: "restore-note"
+        case .notesFile: "notes-file"
         case .shortcut(let shortcut): "shortcut-\(shortcut.id)"
         case .application(let application): application.url.path
         case .file(let file): file.id
@@ -103,30 +114,41 @@ enum SearchResult: Identifiable, Equatable {
     /// What the result opens: an app, a file, or a web page. The others do something else.
     var url: URL? {
         switch self {
-        case .calculation, .conversion, .startTimer, .timer, .shortcut: nil
+        case .calculation, .conversion, .startTimer, .timer, .newNote, .note, .restoreNote, .shortcut: nil
         case .application(let application): application.url
         case .file(let file): file.url
+        case .notesFile(let url): url
         case .site(_, _, let url), .web(_, let url): url
+        }
+    }
+
+    /// Has a button to remove it.
+    var isRemovable: Bool {
+        switch self {
+        case .timer, .note: true
+        default: false
         }
     }
 
     var isInFinder: Bool {
         switch self {
-        case .application, .file: true
-        case .site, .calculation, .conversion, .startTimer, .timer, .shortcut, .web: false
+        case .application, .file, .notesFile: true
+        case .site, .calculation, .conversion, .startTimer, .timer, .newNote, .note, .restoreNote, .shortcut, .web: false
         }
     }
 }
 
-/// What the capsule says when it has no file to show.
-enum FileMessage {
-    case writeName, reading, nothingFound
+/// What the capsule says in place of the results.
+enum SearchMessage {
+    case writeName, reading, nothingFound, writeNote, noteNotSaved
 
     var text: String {
         switch self {
         case .writeName: tr("Scrivi il nome di un file o di una cartella")
         case .reading: tr("Cerco nella tua cartella utente…")
         case .nothingFound: tr("Nessun file trovato")
+        case .writeNote: tr("Scrivi cosa ricordare")
+        case .noteNotSaved: tr("Non riesco a scrivere nel file degli appunti")
         }
     }
 }
@@ -139,6 +161,8 @@ final class WebSearchModel: ObservableObject {
     private static let mostRows = 8
     /// Offered when the user has not written how long.
     private static let usualDurations: [TimeInterval] = [5 * 60, 10 * 60, 25 * 60]
+    /// The last ones: the others are in their file.
+    private static let mostNotes = 6
     /// The room the capsule needs at its normal size.
     static let largestSize = size(rows: mostRows, scale: CapsuleScale())
 
@@ -151,8 +175,9 @@ final class WebSearchModel: ObservableObject {
     private var fileReading: Task<Void, Never>?
     private var isReadingFiles = false
     private var hasMoved = false
+    private var hasReadNotes = false
     @Published private(set) var results: [SearchResult] = []
-    @Published private(set) var message: FileMessage?
+    @Published private(set) var message: SearchMessage?
     @Published private(set) var selection = 0
     /// How many rows the capsule has room for.
     @Published private var rows = 0
@@ -164,6 +189,11 @@ final class WebSearchModel: ObservableObject {
             hasMoved = false
             fileSearch?.cancel()
             fileSearch = nil
+            // Only when they are needed: the file may be in a folder that macOS asks about.
+            if isAboutNotes, !hasReadNotes {
+                hasReadNotes = true
+                readNotes()
+            }
             if let fileQuery { startFileSearch(fileQuery) } else { update(keeping: nil) }
         }
     }
@@ -171,6 +201,16 @@ final class WebSearchModel: ObservableObject {
     var timers: [RunningTimer] = [] {
         didSet { if fileQuery == nil { update(keeping: selected?.id) } }
     }
+    /// The notes of the user, from the last one, listed when the user writes about them.
+    var notes: [QuickNote] = [] {
+        didSet { if isAboutNotes { update(keeping: selected?.id) } }
+    }
+    /// The one that can be put back.
+    var removedNote: QuickNote? {
+        didSet { if isAboutNotes { update(keeping: selected?.id) } }
+    }
+    var notesFile: URL?
+    var readNotes: () -> Void = {}
     var applications: [InstalledApplication] {
         // Return must keep opening what the user is looking at.
         didSet { if fileQuery == nil { update(keeping: selected?.id) } }
@@ -208,6 +248,18 @@ final class WebSearchModel: ObservableObject {
 
     /// The name of the file to look for, when the search starts with the mark.
     var fileQuery: String? { options.findsFiles ? FileSearch.query(in: query) : nil }
+
+    /// What to remember, empty when there is only the mark of a note.
+    private var noteText: String? { options.takesNotes ? QuickNote.text(in: query) : nil }
+
+    var isAboutNotes: Bool { noteText != nil }
+
+    /// Says a problem without losing what the user wrote.
+    func show(_ problem: SearchMessage) {
+        results = []
+        message = problem
+        fitRows()
+    }
 
     var isLookingForFiles: Bool { isReadingFiles || fileSearch != nil }
 
@@ -271,7 +323,9 @@ final class WebSearchModel: ObservableObject {
     private func update(keeping id: String?) {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let web = engine.url(for: text).map { SearchResult.web(text: text, url: $0) }
-        if let site = site(for: text) {
+        if let noteText {
+            results = noteResults(for: noteText)
+        } else if let site = site(for: text) {
             // The user said where to search: only the ordinary search is left as an alternative.
             results = [site, web].compactMap { $0 }
         } else if options.startsTimers, let request = TimerRequest(text) {
@@ -283,7 +337,7 @@ final class WebSearchModel: ObservableObject {
                 + matchingShortcutsAndApplications(shortcuts, applications, query: text)
                 + [web].compactMap { $0 }
         }
-        message = nil
+        message = isAboutNotes && results.isEmpty ? .writeNote : nil
         selection = results.firstIndex { $0.id == id } ?? 0
         fitRows()
     }
@@ -303,6 +357,25 @@ final class WebSearchModel: ObservableObject {
             return running + Self.usualDurations.map { .startTimer(duration: $0, name: request.name) }
         }
         return [.startTimer(duration: duration, name: request.name)] + running
+    }
+
+    /// A new note, with the ones that have the same words, or the last notes.
+    private func noteResults(for text: String) -> [SearchResult] {
+        guard text.isEmpty else {
+            let words = Self.plain(text).split(separator: " ")
+            let similar = notes.filter { note in
+                let note = Self.plain(note.text)
+                return words.allSatisfy { note.contains($0) }
+            }
+            return [.newNote(text)] + similar.prefix(Self.mostNotes).map(SearchResult.note)
+        }
+        let removed = removedNote.map { [SearchResult.restoreNote($0)] } ?? []
+        guard !notes.isEmpty, let notesFile else { return removed }
+        return notes.prefix(Self.mostNotes).map(SearchResult.note) + removed + [.notesFile(notesFile)]
+    }
+
+    private static func plain(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     private func result(of text: String) -> SearchResult? {
@@ -352,6 +425,7 @@ final class WebSearchCoordinator {
     private let copy: @MainActor (String) -> Void
     private let showInFinder: @MainActor (URL) -> Void
     private let timers: TimerCenter
+    private let notes: NoteBook
     private let catalog: ApplicationCatalog
     private let files = FileIndex()
     private var updates: Set<AnyCancellable> = []
@@ -367,6 +441,7 @@ final class WebSearchCoordinator {
         },
         showInFinder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
         timers: TimerCenter,
+        notes: NoteBook,
         catalog: ApplicationCatalog
     ) {
         presenter = FloatingCapsulePresenter(pointerLocation: pointerLocation)
@@ -376,6 +451,7 @@ final class WebSearchCoordinator {
         self.copy = copy
         self.showInFinder = showInFinder
         self.timers = timers
+        self.notes = notes
         self.catalog = catalog
     }
 
@@ -395,6 +471,11 @@ final class WebSearchCoordinator {
             scale: presenter.scale(chosen: size(), fitting: WebSearchModel.largestSize), files: files
         )
         model.timers = timers.timers
+        model.notesFile = notes.url
+        model.readNotes = { [notes, weak model] in
+            notes.read()
+            model?.showNotes(of: notes)
+        }
         model.query = text
         updates = [
             catalog.$applications.dropFirst().sink { [weak model] in model?.applications = $0 },
@@ -402,26 +483,41 @@ final class WebSearchCoordinator {
         ]
         let open: @MainActor (SearchResult, NSEvent.ModifierFlags) -> Void = { [weak self] result, modifiers in
             guard let self else { return }
+            switch result {
+            case .newNote(let text):
+                guard notes.add(text) else { return model.show(.noteNotSaved) }
+            case .restoreNote:
+                return change(notes, in: model) { notes.restore() }
+            default: break
+            }
             // A shortcut may open another capsule, which needs the keyboard.
             close()
             switch result {
             case .calculation(let calculation): copy(calculation.copied())
             case .conversion(let conversion): copy(conversion.copied())
             case .startTimer(let duration, let name): timers.start(duration: duration, name: name)
+            case .note(let note): copy(note.text)
             case .shortcut(let shortcut): onRun(shortcut.id)
             // Return on a running timer only closes the capsule: removing it by mistake would be easy.
-            case .timer, .site, .application, .file, .web: break
+            case .timer, .newNote, .restoreNote, .notesFile, .site, .application, .file, .web: break
             }
             guard let url = result.url else { return }
             if modifiers.contains(.command), result.isInFinder { showInFinder(url) } else { onOpen(url) }
         }
+        let remove: @MainActor (SearchResult) -> Void = { [weak self, timers, notes] result in
+            switch result {
+            case .timer(let timer): timers.remove(timer.id)
+            case .note(let note): self?.change(notes, in: model) { notes.remove(note) }
+            default: break
+            }
+        }
         presenter.show(
             size: model.largestSize,
-            onKeyDown: { [timers] event in
+            onKeyDown: { event in
                 switch event.keyCode {
                 case 51 where event.modifierFlags.contains(.command):
-                    guard case .timer(let timer) = model.selected else { return false }
-                    timers.remove(timer.id)
+                    guard let result = model.selected, result.isRemovable else { return false }
+                    remove(result)
                 case 125: model.moveSelection(by: 1)
                 case 126: model.moveSelection(by: -1)
                 case 36, 76: if let result = model.selected { open(result, event.modifierFlags) }
@@ -430,18 +526,31 @@ final class WebSearchCoordinator {
                 return true
             },
             onModifiersChange: { model.isCommandDown = $0.contains(.command) },
-            content: WebSearchView(model: model, removeTimer: timers.remove) { open($0, NSEvent.modifierFlags) }
+            content: WebSearchView(model: model, remove: remove) { open($0, NSEvent.modifierFlags) }
         )
     }
 
     func close() {
         presenter.close()
     }
+
+    private func change(_ notes: NoteBook, in model: WebSearchModel, _ action: () -> Bool) {
+        let isDone = action()
+        model.showNotes(of: notes)
+        if !isDone { model.show(.noteNotSaved) }
+    }
+}
+
+private extension WebSearchModel {
+    func showNotes(of book: NoteBook) {
+        notes = book.notes
+        removedNote = book.lastRemoved
+    }
 }
 
 struct WebSearchView: View {
     @ObservedObject var model: WebSearchModel
-    var removeTimer: (UUID) -> Void = { _ in }
+    var remove: (SearchResult) -> Void = { _ in }
     let open: (SearchResult) -> Void
 
     private var scale: CapsuleScale { model.scale }
@@ -467,7 +576,7 @@ struct WebSearchView: View {
                                 engine: model.engine,
                                 isSelected: index == model.selection,
                                 isCommandDown: model.isCommandDown,
-                                removeTimer: removeTimer
+                                remove: { remove(result) }
                             ) {
                                 open(result)
                             }
@@ -487,13 +596,20 @@ struct WebSearchView: View {
         .environment(\.capsuleScale, scale)
     }
 
+    private var placeholder: String {
+        switch (model.options.findsFiles, model.options.takesNotes) {
+        case (true, true): tr("Cerca, ! per i file, \" per gli appunti")
+        case (true, false): tr("Cerca, o scrivi ! per i file")
+        case (false, true): tr("Cerca, o scrivi \" per gli appunti")
+        case (false, false): tr("Cerca app o su \(model.engine.title)…")
+        }
+    }
+
     private var field: some View {
         FloatingSearchField(
             label: tr("Cerca app o sul web"),
-            placeholder: model.options.findsFiles
-                ? tr("Cerca, o scrivi ! per i file")
-                : tr("Cerca app o su \(model.engine.title)…"),
-            systemImage: model.fileQuery == nil ? "magnifyingglass" : "folder",
+            placeholder: placeholder,
+            systemImage: model.isAboutNotes ? "square.and.pencil" : model.fileQuery == nil ? "magnifyingglass" : "folder",
             text: $model.query
         )
         .padding(.leading, leadingInset)
@@ -510,7 +626,7 @@ private struct SearchResultRow: View {
     let engine: SearchEngine
     let isSelected: Bool
     let isCommandDown: Bool
-    let removeTimer: (UUID) -> Void
+    let remove: () -> Void
     let open: () -> Void
     // The pointer only highlights: the capsule opens under it, so it must not change what Return opens.
     @StateObject private var hover = CapsuleHover()
@@ -546,6 +662,23 @@ private struct SearchResultRow: View {
                     TimeLeft(timer: timer)
                     // The button to remove it goes here, over this one.
                     Color.clear.frame(width: scale(24), height: 1)
+                case .newNote(let text):
+                    CapsuleChip(systemImage: "square.and.pencil", color: .sun, isSelected: isSelected)
+                    CapsuleLabel(title: text)
+                    kind(tr("Aggiungi agli appunti"))
+                case .note(let note):
+                    CapsuleChip(systemImage: "note.text", color: .sun, isSelected: isSelected)
+                    CapsuleLabel(title: note.text)
+                    if isSelected { kind(tr("Copia")) }
+                    Color.clear.frame(width: scale(24), height: 1)
+                case .restoreNote(let note):
+                    CapsuleChip(systemImage: "arrow.uturn.backward", color: .sun, isSelected: isSelected)
+                    CapsuleLabel(title: note.text)
+                    kind(tr("Tolto: rimettilo"))
+                case .notesFile(let url):
+                    CapsuleChip(systemImage: "doc.text", color: .sun, isSelected: isSelected)
+                    CapsuleLabel(title: tr("Tutti gli appunti"))
+                    kind(showsInFinder ? tr("Mostra nel Finder") : url.lastPathComponent)
                 case .shortcut(let shortcut):
                     CapsuleChip(
                         systemImage: ShortcutActionChoice(shortcut.action).systemImage,
@@ -589,8 +722,8 @@ private struct SearchResultRow: View {
         }
         .buttonStyle(.plain)
         .overlay(alignment: .trailing) {
-            if case .timer(let timer) = result {
-                Button { removeTimer(timer.id) } label: {
+            if let removal {
+                Button(action: remove) {
                     Image(systemName: "xmark")
                         .font(.system(size: scale.font(10), weight: .bold))
                         .foregroundStyle(.white.opacity(0.86))
@@ -600,12 +733,20 @@ private struct SearchResultRow: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, scale(10))
-                .help(tr("Togli il timer ⌘⌫"))
-                .accessibilityLabel(tr("Togli \(timer.title)"))
+                .help(removal.help)
+                .accessibilityLabel(removal.label)
             }
         }
         .onHover { hover.isInside = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var removal: (help: String, label: String)? {
+        switch result {
+        case .timer(let timer): (tr("Togli il timer ⌘⌫"), tr("Togli \(timer.title)"))
+        case .note(let note): (tr("Togli l’appunto ⌘⌫"), tr("Togli \(note.text)"))
+        default: nil
+        }
     }
 
     /// Said by the row that Return opens and by the one under the pointer.

@@ -203,7 +203,7 @@ func checkAlert() {
     let middle = CGPoint(x: area.midX, y: area.midY)
     let search = WebSearchCoordinator(
         pointerLocation: { middle }, engine: { .google }, options: { SearchOptions(startsTimers: true) }, size: { 1 },
-        timers: center, catalog: ApplicationCatalog()
+        timers: center, notes: NoteBook(standardFile: URL(fileURLWithPath: "/dev/null/notes.txt"), defaults: defaults), catalog: ApplicationCatalog()
     )
     func press(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) {
         let panel = panels()[0]

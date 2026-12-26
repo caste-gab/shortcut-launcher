@@ -51,7 +51,7 @@ Each shortcut has a hotkey and one of these actions:
 | **Open file/folder** | Opens a file or a folder on your Mac |
 | [**Open several things**](#open-several-things) | Opens apps, websites, files, and folders together |
 | **Open browser** | Opens your default browser |
-| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, starts timers, and searches the web |
+| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, starts timers, saves notes, and searches the web |
 | [**Convert files**](#convert-files) | Changes the format of the files selected in the Finder, makes images smaller, and joins them in a PDF |
 | [**Terminal command**](#terminal-command) | Opens a small capsule to run commands |
 
@@ -105,6 +105,8 @@ Decimals follow the format of your Mac, such as `2,5` or `2.5`.
 
 **Timers.** Type `timer 10 min pasta` and press `Return` to start one: the name is optional, and `timer 10`, `timer 1h30`, and `timer 5:30` work too. Type `timer` alone to see all of them counting down, each with a ring that empties, and remove one with its ✕ or with `⌘⌫`. The time left of the next one is also in the menu bar. When a timer ends it rings for a minute, and a capsule at the top of the screen lets you stop it or start it again. You choose the sound in Settings: one of those of macOS, one you added to `~/Library/Sounds`, or none.
 
+**Notes.** Start with `"` and write what to remember, such as `"buy milk`, then press `Return` to save it. Type `"` alone to see the last ones: `Return` copies the chosen note, and its ✕ or `⌘⌫` removes it, with a row to put it back. If you close the quotation marks, as in `"exact words"`, it is still a web search. The notes are lines of one text file, which you can open from the same list and also change with other apps. In Settings you can choose the file, for example one in a folder that syncs with your phone. The app changes only the lines that start with `- `.
+
 **Files and folders.** Turn them on in Settings, then start with `!` to look only for files: `!report july` finds `Report_2026_July.pdf`. The search covers your whole home folder, and any part of the name is enough. Add the name of a folder to narrow it down, such as `!readme website`. The capsule shows up to eight files, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
 
 ### Convert files
@@ -145,7 +147,7 @@ Press `⌘,` to open them. They have four pages:
 | --- | --- |
 | **General** | The Dock icon, opening at login, the hotkey that hides an app, the language, and your shortcuts in a JSON file, to export or import without replacing the ones you have |
 | **Appearance** | The colors (all dark at first, colorful icons only, or colorful windows), the animations, one size for the search, Terminal, and conversion, from 80% to 200%, and whether the conversion menu stays open |
-| **Search** | The quick search hotkey, the search engine, what the search finds, the sound of the timers, and the keywords |
+| **Search** | The quick search hotkey, the search engine, what the search finds, the sound of the timers, the file with the notes, and the keywords |
 | **Updates** | How often to look for a new version, and the button to install it |
 
 ### Colors and animations
@@ -177,6 +179,7 @@ The app looks for a new version every day, week, or month, or only when you ask,
 
 - There are no accounts and no analytics. Your shortcuts are one file on your Mac: `~/Library/Application Support/ShortcutLauncherV2/shortcuts.json`.
 - Timers are saved on your Mac until they ring or you remove them.
+- Notes are saved in one text file, on your Mac or where you choose. The app reads it only when you write about notes.
 - Searches, calculations, the lists of apps and files, and Terminal commands are not saved. The names of your files are read only if you turn them on, and stay in memory while the app is open.
 - To look for updates, the app asks GitHub for the latest version. It sends nothing about you or your shortcuts, and you can turn the automatic check off.
 - A web search goes to the engine or the website you chose, through your browser, only when you open that result.

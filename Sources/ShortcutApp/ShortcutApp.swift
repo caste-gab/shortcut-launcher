@@ -274,6 +274,7 @@ final class ShortcutAppModel: ObservableObject {
     let webSearch: WebSearchCoordinator
     let timers: TimerCenter
     let timerAlert: TimerAlertCoordinator
+    let notes: NoteBook
     let searchKeywords = SearchKeywordList()
     let quickSearchRecorder = HotKeyRecorder()
     let updateNotifications: UpdateNotifications
@@ -312,16 +313,18 @@ final class ShortcutAppModel: ObservableObject {
         self.applicationCatalog = applicationCatalog
         let timers = TimerCenter()
         self.timers = timers
-        webSearch = WebSearchCoordinator(timers: timers, catalog: applicationCatalog)
+        let supportURL = FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ShortcutLauncherV2", isDirectory: true)
+        let notes = NoteBook(standardFile: supportURL.appendingPathComponent("notes.txt"))
+        self.notes = notes
+        webSearch = WebSearchCoordinator(timers: timers, notes: notes, catalog: applicationCatalog)
         let timerAlert = TimerAlertCoordinator { timers.start(duration: $0.duration, name: $0.name) }
         self.timerAlert = timerAlert
         timers.onRing = timerAlert.show
         let updateNotifications = UpdateNotifications()
         self.updateNotifications = updateNotifications
         updater = AppUpdater(notify: updateNotifications.announce)
-        let supportURL = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ShortcutLauncherV2", isDirectory: true)
         do {
             store = try ShortcutStore(fileURL: supportURL.appendingPathComponent("shortcuts.json"))
             if let store { updateFixedNames(in: store) }
@@ -372,6 +375,21 @@ final class ShortcutAppModel: ObservableObject {
             let isAllowed = await Task.detached(priority: .userInitiated) { FileSearch.requestAccess() }.value
             fileAccessIsRefused = !isAllowed
             isCheckingFileAccess = false
+        }
+    }
+
+    func chooseNotesFile() {
+        let panel = NSOpenPanel()
+        panel.message = tr("Scegli un file di testo, o la cartella dove crearlo")
+        panel.allowedContentTypes = [.plainText]
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try notes.choose(url)
+            settingsError = nil
+        } catch {
+            settingsError = SettingsError(title: tr("Impossibile usare questo file per gli appunti"), message: error.localizedDescription)
         }
     }
 
