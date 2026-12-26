@@ -39,7 +39,7 @@ Each shortcut has a hotkey and one of these actions:
 | **Open a website** | Opens an address in your default browser |
 | **Open file/folder** | Opens a file or a folder on your Mac |
 | **Open browser** | Opens your default browser |
-| [**Search apps and web**](#search-apps-and-web) | Finds an app or searches the web |
+| [**Magic search**](#magic-search) | Finds apps and files, calculates, and searches the web |
 | [**Convert files**](#convert-files) | Changes the format of the files selected in the Finder |
 | [**Terminal command**](#terminal-command) | Opens a small capsule to run commands |
 
@@ -57,13 +57,27 @@ Click **+**, choose an action, then click the hotkey and press the combination y
 
 Press `⌘⇧Space` in any app to open the quick search at the pointer. Type part of a name, choose with `↑` and `↓`, and press `Return`. You can change this hotkey in Settings.
 
-### Search apps and web
+### Magic search
 
 <img src="docs/images/search.webp" width="830" alt="The search capsule with the text cal, two matching apps, and a web search">
 
 Type a few letters to see up to five matching apps, followed by a web search. Apps are found in every language you use on your Mac, and system apps such as the Finder are included.
 
 The web search uses Google, DuckDuckGo, Bing, Ecosia, Brave Search, or Qwant. You choose which in Settings.
+
+**Calculations.** Type a calculation to see its result, and press `Return` to copy it.
+
+| Type | To get |
+| --- | --- |
+| `12*8`, `(2+3)/4`, `2^10`, `10 mod 3` | The usual operations and powers |
+| `√16`, `∛27`, `root(32; 5)` | Square, cube, and other roots |
+| `15% of 80`, `200+10%` | Percentages |
+| `sin(30)`, `cos(pi/2)`, `atan(1)` | Trigonometry, in degrees, or in radians when the angle contains `pi` |
+| `ln(e)`, `log(1000)`, `log(8; 2)`, `5!`, `2pi` | Logarithms, factorials, and constants |
+
+Decimals follow the format of your Mac, such as `2,5` or `2.5`.
+
+**Files and folders.** Turn them on in Settings to find documents by name: `report july` finds `Report_2026_July.pdf`. The capsule shows up to four, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
 
 ### Convert files
 
@@ -90,7 +104,7 @@ Write a command and read its output in the same capsule. It stays in the folder 
 
 ### Settings
 
-Choose the language, the search engine, the quick search hotkey, and the size of the Terminal capsule. The app can open at login and stay out of the Dock. You can also export your shortcuts to a JSON file, and import them without replacing the ones you have.
+Choose the language, the search engine, what the search finds, the quick search hotkey, and the size of the Terminal capsule. The app can open at login and stay out of the Dock. You can also export your shortcuts to a JSON file, and import them without replacing the ones you have.
 
 ### Updates
 
@@ -99,7 +113,7 @@ The app looks for a new version every day, week, or month, or only when you ask,
 ## Good to know
 
 - Hotkeys work while the app is open, even with all its windows closed.
-- After an update, macOS can ask again for the permission to read the selection in the Finder.
+- After an update, macOS can ask again for the permissions to read the selection in the Finder and to see your folders.
 - If a shortcut and the quick search have the same hotkey, the shortcut wins.
 - Exported files contain the full paths of your apps and files, so check them before you share them.
 - Each Terminal command runs in its own shell with your user's permissions, so variables and aliases do not carry over. Interactive programs such as `sudo`, `vim`, or `python3` are not supported.
@@ -108,7 +122,7 @@ The app looks for a new version every day, week, or month, or only when you ask,
 ## Privacy
 
 - There are no accounts and no analytics. Your shortcuts are one file on your Mac: `~/Library/Application Support/ShortcutLauncherV2/shortcuts.json`.
-- Searches, the list of apps, and Terminal commands are not saved.
+- Searches, calculations, the lists of apps and files, and Terminal commands are not saved. Files are found with the index macOS already has, and only if you turn them on.
 - To look for updates, the app asks GitHub for the latest version. It sends nothing about you or your shortcuts, and you can turn the automatic check off.
 - A web search goes to the engine you chose, through your browser, only when you open that result.
 - The first conversion asks for permission to read the selection in the Finder.

@@ -6,12 +6,12 @@
 "Aggiorna" = "Actualizar";
 "Aggiorna alla versione %@…" = "Actualizar a la versión %@…";
 "Aggiornamenti" = "Actualizaciones";
+"Alcune cartelle sono nascoste: permettile in Impostazioni di Sistema → Privacy e sicurezza → File e cartelle." = "Algunas carpetas están ocultas: permítelas en Ajustes del Sistema → Privacidad y seguridad → Archivos y carpetas.";
 "Alcune hotkey non sono attive" = "Algunas combinaciones no están activas";
 "Annulla" = "Cancelar";
 "Annulla (modifica)" = "Deshacer";
 "App" = "App";
 "Applicazione" = "Aplicación";
-"Apre una capsula che cerca tra le app del Mac e sul web." = "Abre una cápsula que busca en las apps del Mac y en la web.";
 "Apri app · %@" = "Abrir app · %@";
 "Apri app, siti e file con un clic o una combinazione di tasti." = "Abre apps, sitios y archivos con un clic o una combinación de teclas.";
 "Apri browser" = "Abrir navegador";
@@ -28,10 +28,10 @@
 "Autorizza l’app in Impostazioni di Sistema → Generali → Elementi login." = "Autoriza la app en Ajustes del Sistema → General → Ítems de inicio.";
 "Avvia al login" = "Abrir al iniciar sesión";
 "Azione" = "Acción";
+"Calcoli" = "Cálculos";
 "Cambia la combinazione di tasti" = "Cambiar la combinación de teclas";
 "Cancella la ricerca" = "Borrar la búsqueda";
 "Cancella la ricerca (Esc)" = "Borrar la búsqueda (Esc)";
-"Cerca app e web" = "Buscar apps y web";
 "Cerca app o su %@…" = "Buscar apps o en %@…";
 "Cerca app o sul web" = "Buscar apps o en la web";
 "Cerca e avvia una shortcut" = "Buscar y abrir un atajo";
@@ -60,6 +60,9 @@
 "Convertiti %lld di %lld file; %lld non riusciti." = "Convertidos %lld de %lld archivos; %lld con error.";
 "Convertiti 0 di %lld file." = "Convertidos 0 de %lld archivos.";
 "Copia" = "Copiar";
+"Copia · in gradi" = "Copiar · en grados";
+"Copia · in radianti" = "Copiar · en radianes";
+"Copia risultato" = "Copiar resultado";
 "Crea" = "Crear";
 "Crea la tua prima shortcut" = "Crea tu primer atajo";
 "Crea shortcut" = "Crear atajo";
@@ -82,6 +85,7 @@
 "Esporta shortcut" = "Exportar atajos";
 "Esportazione non riuscita" = "No se pudo exportar";
 "Fai clic per aggiornare Shortcut Launcher." = "Haz clic para actualizar Shortcut Launcher.";
+"File e cartelle" = "Archivos y carpetas";
 "File o cartella" = "Archivo o carpeta";
 "File sorgente %@" = "Archivo de origen %@";
 "Finestra" = "Ventana";
@@ -129,10 +133,11 @@
 "Le notifiche sono disattivate: attivale in Impostazioni di Sistema → Notifiche." = "Las notificaciones están desactivadas: actívalas en Ajustes del Sistema → Notificaciones.";
 "Le tue shortcut" = "Tus atajos";
 "L’estensione di destinazione non è valida." = "La extensión de destino no es válida.";
+"Li trova per nome. macOS ti chiede il permesso di vedere Documenti, Scrivania e Download." = "Los busca por nombre. macOS te pide permiso para ver Documentos, Escritorio y Descargas.";
 "L’importazione aggiunge le shortcut del file a quelle che hai già." = "Al importar, los atajos del archivo se añaden a los que ya tienes.";
 "Lingua" = "Idioma";
 "Lingua dell’app" = "Idioma de la app";
-"Lo usano le shortcut con l’azione «Cerca app e web»." = "Lo usan los atajos con la acción «Buscar apps y web».";
+"Lo usano le shortcut con l’azione «Ricerca magica»." = "Lo usan los atajos con la acción «Búsqueda mágica».";
 "L’ultima versione pubblicata non ha un file da installare." = "La última versión publicada no tiene un archivo para instalar.";
 "macOS non è riuscito ad aprire l'elemento." = "macOS no pudo abrir el elemento.";
 "macOS non ha potuto registrare queste hotkey: %@. Prova una combinazione diversa." = "macOS no pudo registrar estas combinaciones: %@. Prueba con otra distinta.";
@@ -175,8 +180,8 @@
 "Questa hotkey è già usata: scegline un’altra." = "Esta combinación ya está en uso: elige otra.";
 "Questo formato di conversione non è disponibile." = "Este formato de conversión no está disponible.";
 "Riavvia l’app dopo aver verificato i dati salvati." = "Comprueba los datos guardados y vuelve a abrir la app.";
+"Ricerca magica" = "Búsqueda mágica";
 "Ricerca rapida" = "Búsqueda rápida";
-"Ricerca sul web" = "Búsqueda en la web";
 "Ripeti" = "Rehacer";
 "Salva" = "Guardar";
 "Salvato come %@" = "Guardado como %@";
@@ -185,6 +190,7 @@
 "Scegli il file da convertire" = "Elige el archivo que quieres convertir";
 "Scegli un formato · Esc per chiudere" = "Elige un formato · Esc para cerrar";
 "Sceglierai il file da convertire quando attivi la shortcut." = "Elegirás el archivo cuando uses el atajo.";
+"Scrivi 12*8, √16, 15% di 80 o sin(30). Invio copia il risultato." = "Escribe 12*8, √16, 15% de 80 o sin(30). Intro copia el resultado.";
 "Scrivi un comando…" = "Escribe un comando…";
 "Se disattivato, il menu si chiude dopo la prima conversione riuscita." = "Si está desactivado, el menú se cierra tras la primera conversión correcta.";
 "Seleziona tutto" = "Seleccionar todo";
@@ -199,4 +205,5 @@
 "Terminato con codice %lld." = "Terminado con código %lld.";
 "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare." = "Mantén ⌘ ⌥ ⌃ ⇧ (una o más) y pulsa una tecla. Esc: cancelar.";
 "Tipo di azione" = "Tipo de acción";
+"Trova app, file e siti, e fa i calcoli. Si regola nelle Impostazioni." = "Encuentra apps, archivos y sitios, y calcula. Se configura en los Ajustes.";
 "Versione %@" = "Versión %@";

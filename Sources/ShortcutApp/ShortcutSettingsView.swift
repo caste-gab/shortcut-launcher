@@ -10,6 +10,8 @@ struct ShortcutSettingsView: View {
     @AppStorage(ConversionMenuPreference.key) private var keepConversionMenuOpen = true
     @AppStorage(AppLanguage.key) private var language = AppLanguage.automatic
     @AppStorage(SearchEngine.key) private var searchEngine = SearchEngine.google
+    @AppStorage(SearchOptions.calculationsKey) private var searchCalculates = true
+    @AppStorage(SearchOptions.filesKey) private var searchFindsFiles = false
     @AppStorage(TerminalCapsulePreference.key) private var terminalCapsuleScale = 1.0
 
     static let width: CGFloat = 480
@@ -115,11 +117,11 @@ struct ShortcutSettingsView: View {
                     .modifier(SettingCapsule(systemImage: "magnifyingglass"))
                 }
 
-                section(tr("Ricerca sul web")) {
+                section(tr("Ricerca magica")) {
                     HStack(spacing: 10) {
                         CapsuleLabel(
                             title: tr("Motore di ricerca"),
-                            detail: tr("Lo usano le shortcut con l’azione «Cerca app e web»."),
+                            detail: tr("Lo usano le shortcut con l’azione «Ricerca magica»."),
                             detailLines: nil
                         )
                         ChoiceMenu(
@@ -130,6 +132,20 @@ struct ShortcutSettingsView: View {
                         )
                     }
                     .modifier(SettingCapsule(systemImage: "globe"))
+
+                    Toggle(isOn: $searchCalculates) {
+                        CapsuleLabel(
+                            title: tr("Calcoli"),
+                            detail: tr("Scrivi 12*8, √16, 15% di 80 o sin(30). Invio copia il risultato."),
+                            detailLines: nil
+                        )
+                    }
+                    .modifier(SettingCapsule(systemImage: "function"))
+
+                    Toggle(isOn: Binding(get: { searchFindsFiles }, set: model.setSearchFindsFiles)) {
+                        CapsuleLabel(title: tr("File e cartelle"), detail: filesDetail, detailLines: nil)
+                    }
+                    .modifier(SettingCapsule(systemImage: "folder.fill"))
                 }
 
                 section(tr("Conversione file")) {
@@ -244,6 +260,12 @@ struct ShortcutSettingsView: View {
         } else {
             tr("Arriva una notifica quando c’è una nuova versione.")
         }
+    }
+
+    private var filesDetail: String {
+        searchFindsFiles && model.fileAccessIsRefused
+            ? tr("Alcune cartelle sono nascoste: permettile in Impostazioni di Sistema → Privacy e sicurezza → File e cartelle.")
+            : tr("Li trova per nome. macOS ti chiede il permesso di vedere Documenti, Scrivania e Download.")
     }
 
     private var loginDetail: String {

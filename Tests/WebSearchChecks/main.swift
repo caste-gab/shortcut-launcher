@@ -139,6 +139,116 @@ func checkPreference() {
     check(SearchEngine.value(from: defaults) == .google, "an unknown engine returns to the default")
 }
 
+func file(_ path: String, used: TimeInterval = 0, isFolder: Bool = false) -> FoundFile {
+    FoundFile(url: URL(fileURLWithPath: path), isFolder: isFolder, lastUsed: Date(timeIntervalSince1970: used))
+}
+
+func checkFiles() async {
+    let files = [
+        file("/Disk/Documents/Vecchia fattura.pdf", used: 9),
+        file("/Disk/Documents/Fattura_2026_luglio.pdf", used: 1),
+        file("/Disk/Documents/Fatture", used: 5, isFolder: true),
+        file("/Disk/Projects/.git/fattura", used: 99),
+        file("/Disk/Projects/web/node_modules/fattura.js", used: 99),
+        file("/Disk/Pictures/Photos Library.photoslibrary/originals/fattura.jpg", used: 99),
+        file("/Disk/Documents/Manifattura.pdf", used: 99)
+    ]
+    func names(_ query: String) -> [String] { matchingFiles(files, query: query).map(\.name) }
+    check(
+        names("fattur") == ["Fatture", "Fattura_2026_luglio.pdf", "Vecchia fattura.pdf"],
+        "files whose name starts with the search come first, then the last used, without the inner parts of projects and libraries"
+    )
+    check(
+        names("fattura luglio") == ["Fattura_2026_luglio.pdf"] && names("LÙGLIO fatt") == ["Fattura_2026_luglio.pdf"],
+        "every word of the search must start a word of the name, in any order"
+    )
+    check(names("f").isEmpty && names(" ").isEmpty, "a single letter finds no files")
+    check(
+        FileSearch.condition(for: #"a"b\c* d"#) == #"(kMDItemFSName == "a\"b\\c\**"cdw) && (kMDItemFSName == "d*"cdw)"#,
+        "quotes, stars, and slashes are only text for Spotlight"
+    )
+    let project = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    let start = Date()
+    let found = await FileSearch.find("web search checks", in: [project])
+    check(found.map(\.name) == ["WebSearchChecks"] && found[0].isFolder, "Spotlight finds a folder of this project, also by the words inside its name")
+    let readme = await FileSearch.find("readme", in: [project])
+    check(readme.contains { $0.url.path == project.path + "/README.md" && !$0.isFolder }, "Spotlight finds a file of this project")
+    check(Date().timeIntervalSince(start) < 3, "finding files is quick")
+    let places = FileSearch.places(home: FileManager.default.homeDirectoryForCurrentUser)
+    check(
+        places.contains { $0.lastPathComponent == "Documents" } && !places.contains { $0.lastPathComponent == "Library" }
+            && !places.contains { $0.lastPathComponent.hasPrefix(".") },
+        "the search looks in the folders of the user, not in those of the apps"
+    )
+}
+
+@MainActor
+func checkOptions() async {
+    let suite = "SearchOptions-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    check(SearchOptions.value(from: defaults) == SearchOptions(calculates: true, findsFiles: false), "at first calculations are on and files are off")
+    defaults.set(false, forKey: SearchOptions.calculationsKey)
+    defaults.set(true, forKey: SearchOptions.filesKey)
+    check(SearchOptions.value(from: defaults) == SearchOptions(calculates: false, findsFiles: true), "both choices are remembered")
+
+    let app = InstalledApplication(name: "Fatture Pro", url: URL(fileURLWithPath: "/Fatture Pro.app"))
+    func model(_ options: SearchOptions, files: @escaping FileSearch.Find = { _ in [] }) -> WebSearchModel {
+        WebSearchModel(engine: .google, applications: [app], options: options, findFiles: files)
+    }
+    let calculator = model(SearchOptions(calculates: true, findsFiles: false))
+    calculator.query = "12*8"
+    guard case .calculation(let result) = calculator.results.first else { fatalError("FAIL: a calculation comes first") }
+    check(result.value == 96 && calculator.selection == 0 && calculator.results.count == 2, "a calculation comes first, and the web search stays")
+    calculator.query = "fatt"
+    check(calculator.results.map(\.id) == ["/Fatture Pro.app", "web"], "a word is not a calculation")
+    let plain = model(SearchOptions(calculates: false, findsFiles: false)) { _ in fatalError("FAIL: files are not searched when they are off") }
+    plain.query = "12*8"
+    try? await Task.sleep(for: .milliseconds(300))
+    check(plain.results.map(\.id) == ["web"], "with both off there are only apps and the web")
+
+    let many = (1...9).map { file("/Disk/Documents/Fattura \($0).pdf", used: Double($0)) }
+    let finder = model(SearchOptions(calculates: true, findsFiles: true)) { _ in many }
+    var sizes = 0
+    finder.onSizeChange = { sizes += 1 }
+    finder.query = "fattura"
+    check(finder.results.map(\.id) == ["web"], "typing never waits for the files")
+    try? await Task.sleep(for: .milliseconds(400))
+    check(
+        finder.results.count == 5 && finder.results.last?.id == "web" && finder.selection == 0 && sizes == 2,
+        "the files appear above the web search, and Return opens the best one"
+    )
+    finder.query = "fattura 9"
+    check(finder.results.map(\.id) == ["/Disk/Documents/Fattura 9.pdf", "web"], "typing more keeps the files that still match")
+    finder.query = "fatt"
+    finder.moveSelection(by: 1)
+    let chosen = finder.selected?.id
+    try? await Task.sleep(for: .milliseconds(400))
+    check(finder.selected?.id == chosen, "files found later do not move what the arrows chose")
+    check(WebSearchModel.tallestHeight >= finder.size.height, "the capsule has room for every result")
+    finder.query = ""
+    try? await Task.sleep(for: .milliseconds(300))
+    check(finder.results.isEmpty, "clearing the search removes the files")
+}
+
+@MainActor
+func checkCopy() {
+    let area = NSScreen.main!.visibleFrame
+    var copied: [String] = []
+    var opened: [URL] = []
+    let coordinator = WebSearchCoordinator(
+        pointerLocation: { CGPoint(x: area.midX, y: area.midY) }, engine: { .google },
+        options: { SearchOptions(calculates: true, findsFiles: false) }, copy: { copied.append($0) },
+        catalog: ApplicationCatalog()
+    )
+    coordinator.toggle { opened.append($0) }
+    settle()
+    (openPanels()[0].firstResponder as? NSTextView)?.insertText("√16+1", replacementRange: NSRange(location: 0, length: 0))
+    settle(0.1)
+    press(36, "\r", in: openPanels()[0])
+    check(copied == ["5"] && opened.isEmpty && openPanels().isEmpty, "Return copies the result of a calculation and closes the capsule")
+}
+
 @MainActor
 final class ChosenEngine {
     var value = SearchEngine.google
@@ -313,5 +423,12 @@ MainActor.assumeIsolated {
     do { try checkCatalog() } catch { fatalError("FAIL: \(error)") }
     checkPreference()
     checkCapsule()
+    checkCopy()
     checkEngineMenu()
 }
+Task { @MainActor in
+    await checkFiles()
+    await checkOptions()
+    exit(0)
+}
+RunLoop.main.run()

@@ -1,1 +1,4 @@
 "NSAppleEventsUsageDescription" = "Shortcut Launcher lee el archivo seleccionado en el Finder para convertirlo sin pedirte que lo elijas de nuevo.";
+"NSDocumentsFolderUsageDescription" = "Shortcut Launcher muestra tus documentos en la búsqueda, si has activado los archivos.";
+"NSDesktopFolderUsageDescription" = "Shortcut Launcher muestra en la búsqueda los archivos de tu escritorio, si has activado los archivos.";
+"NSDownloadsFolderUsageDescription" = "Shortcut Launcher muestra tus descargas en la búsqueda, si has activado los archivos.";

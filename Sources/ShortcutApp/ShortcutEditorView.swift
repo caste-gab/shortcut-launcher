@@ -20,7 +20,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         case .website: tr("Apri un sito web")
         case .fileOrFolder: tr("Apri file/cartella")
         case .browser: tr("Apri browser")
-        case .webSearch: tr("Cerca app e web")
+        case .webSearch: tr("Ricerca magica")
         case .convertFile: tr("Converti file")
         case .terminalCommand: tr("Comando Terminale")
         }
@@ -50,12 +50,14 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         switch self {
         case .application, .website, .fileOrFolder: []
         case .browser: everyTranslation(of: "Apri browser")
-        // Its name in the first version, before it also found apps.
-        case .webSearch: everyTranslation(of: "Cerca app e web").union(["Cerca online"])
+        case .webSearch: everyTranslation(of: "Ricerca magica").union(Self.formerSearchNames)
         case .convertFile: everyTranslation(of: "Converti file")
         case .terminalCommand: everyTranslation(of: "Comando Terminale")
         }
     }
+
+    /// How the search was called before it also calculated and found files.
+    private static let formerSearchNames = ["Cerca online", "Cerca app e web", "Search apps and web", "Buscar apps y web"]
 
     init(_ action: ShortcutAction) {
         switch action {
@@ -348,7 +350,7 @@ struct ShortcutEditorView: View {
         case .terminalCommand:
             actionHint(tr("La capsula ti chiederà il comando quando attivi la shortcut."))
         case .webSearch:
-            actionHint(tr("Apre una capsula che cerca tra le app del Mac e sul web."))
+            actionHint(tr("Trova app, file e siti, e fa i calcoli. Si regola nelle Impostazioni."))
         case .browser:
             EmptyView()
         }

@@ -6,12 +6,12 @@
 "Aggiorna" = "Update";
 "Aggiorna alla versione %@…" = "Update to version %@…";
 "Aggiornamenti" = "Updates";
+"Alcune cartelle sono nascoste: permettile in Impostazioni di Sistema → Privacy e sicurezza → File e cartelle." = "Some folders are hidden: allow them in System Settings → Privacy & Security → Files & Folders.";
 "Alcune hotkey non sono attive" = "Some hotkeys are not active";
 "Annulla" = "Cancel";
 "Annulla (modifica)" = "Undo";
 "App" = "App";
 "Applicazione" = "App";
-"Apre una capsula che cerca tra le app del Mac e sul web." = "Opens a capsule that searches your Mac’s apps and the web.";
 "Apri app · %@" = "Open app · %@";
 "Apri app, siti e file con un clic o una combinazione di tasti." = "Open apps, websites, and files with a click or a key combination.";
 "Apri browser" = "Open browser";
@@ -28,10 +28,10 @@
 "Autorizza l’app in Impostazioni di Sistema → Generali → Elementi login." = "Allow the app in System Settings → General → Login Items.";
 "Avvia al login" = "Open at login";
 "Azione" = "Action";
+"Calcoli" = "Calculations";
 "Cambia la combinazione di tasti" = "Change the key combination";
 "Cancella la ricerca" = "Clear the search";
 "Cancella la ricerca (Esc)" = "Clear the search (Esc)";
-"Cerca app e web" = "Search apps and web";
 "Cerca app o su %@…" = "Search apps or %@…";
 "Cerca app o sul web" = "Search apps or the web";
 "Cerca e avvia una shortcut" = "Find and run a shortcut";
@@ -60,6 +60,9 @@
 "Convertiti %lld di %lld file; %lld non riusciti." = "Converted %lld of %lld files; %lld failed.";
 "Convertiti 0 di %lld file." = "Converted 0 of %lld files.";
 "Copia" = "Copy";
+"Copia · in gradi" = "Copy · in degrees";
+"Copia · in radianti" = "Copy · in radians";
+"Copia risultato" = "Copy result";
 "Crea" = "Create";
 "Crea la tua prima shortcut" = "Create your first shortcut";
 "Crea shortcut" = "Create shortcut";
@@ -82,6 +85,7 @@
 "Esporta shortcut" = "Export shortcuts";
 "Esportazione non riuscita" = "Export failed";
 "Fai clic per aggiornare Shortcut Launcher." = "Click to update Shortcut Launcher.";
+"File e cartelle" = "Files and folders";
 "File o cartella" = "File or folder";
 "File sorgente %@" = "Source file %@";
 "Finestra" = "Window";
@@ -129,10 +133,11 @@
 "Le notifiche sono disattivate: attivale in Impostazioni di Sistema → Notifiche." = "Notifications are off: turn them on in System Settings → Notifications.";
 "Le tue shortcut" = "Your shortcuts";
 "L’estensione di destinazione non è valida." = "The destination extension is not valid.";
+"Li trova per nome. macOS ti chiede il permesso di vedere Documenti, Scrivania e Download." = "Finds them by name. macOS asks you for permission to see Documents, Desktop, and Downloads.";
 "L’importazione aggiunge le shortcut del file a quelle che hai già." = "Importing adds the shortcuts in the file to the ones you have.";
 "Lingua" = "Language";
 "Lingua dell’app" = "App language";
-"Lo usano le shortcut con l’azione «Cerca app e web»." = "Used by shortcuts with the “Search apps and web” action.";
+"Lo usano le shortcut con l’azione «Ricerca magica»." = "Used by shortcuts with the “Magic search” action.";
 "L’ultima versione pubblicata non ha un file da installare." = "The latest published version has no file to install.";
 "macOS non è riuscito ad aprire l'elemento." = "macOS could not open the item.";
 "macOS non ha potuto registrare queste hotkey: %@. Prova una combinazione diversa." = "macOS could not register these hotkeys: %@. Try a different combination.";
@@ -175,8 +180,8 @@
 "Questa hotkey è già usata: scegline un’altra." = "This hotkey is taken: choose another one.";
 "Questo formato di conversione non è disponibile." = "This conversion format is not available.";
 "Riavvia l’app dopo aver verificato i dati salvati." = "Check the saved data, then reopen the app.";
+"Ricerca magica" = "Magic search";
 "Ricerca rapida" = "Quick search";
-"Ricerca sul web" = "Web search";
 "Ripeti" = "Redo";
 "Salva" = "Save";
 "Salvato come %@" = "Saved as %@";
@@ -185,6 +190,7 @@
 "Scegli il file da convertire" = "Choose the file to convert";
 "Scegli un formato · Esc per chiudere" = "Choose a format · Esc to close";
 "Sceglierai il file da convertire quando attivi la shortcut." = "You will choose the file when you run the shortcut.";
+"Scrivi 12*8, √16, 15% di 80 o sin(30). Invio copia il risultato." = "Type 12*8, √16, 15% of 80, or sin(30). Return copies the result.";
 "Scrivi un comando…" = "Write a command…";
 "Se disattivato, il menu si chiude dopo la prima conversione riuscita." = "When off, the menu closes after the first successful conversion.";
 "Seleziona tutto" = "Select All";
@@ -199,4 +205,5 @@
 "Terminato con codice %lld." = "Ended with code %lld.";
 "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare." = "Hold one or more of ⌘ ⌥ ⌃ ⇧ and press a key. Esc to cancel.";
 "Tipo di azione" = "Action type";
+"Trova app, file e siti, e fa i calcoli. Si regola nelle Impostazioni." = "Finds apps, files, and websites, and calculates. Set it up in Settings.";
 "Versione %@" = "Version %@";

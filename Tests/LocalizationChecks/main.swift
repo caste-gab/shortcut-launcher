@@ -89,9 +89,9 @@ let untranslated: Set<String> = [
     // The updates: names in the property list of an app, the request to GitHub, and the command that reopens the app.
     "CFBundleShortVersionString", "LSMinimumSystemVersion", "ShortcutLauncher", "User-Agent",
     "while /bin/kill -0 ", " 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open ",
-    "Shortcut Launcher", "ShortcutLauncherV2", "OK", "English", "Italiano", "Español",
+    "Library", "Library/", "Shortcut Launcher", "ShortcutLauncherV2", "Mobile Documents/com~apple~CloudDocs", "CloudStorage", "OK", "English", "Italiano", "Español",
     "Google", "DuckDuckGo", "Bing", "Ecosia", "Brave Search", "Qwant",
-    "Cerca online", "AppleLanguages", "APPL", "Contents/Resources", "InfoPlist.loctable",
+    "Cerca online", "Cerca app e web", "Search apps and web", "Buscar apps y web", "AppleLanguages", "APPL", "Contents/Resources", "InfoPlist.loctable",
     "CFBundleDisplayName", "CFBundleName", "CFBundlePackageType",
     "A conversion menu needs at least one source file."
 ]
@@ -101,7 +101,7 @@ func canBeRead(_ text: String) -> Bool {
     guard words.range(of: "\\p{L}{2}", options: .regularExpression) != nil else { return false }
     let isTechnical = text.range(of: "^(https?:|/|com\\.|public\\.|kMD|-)", options: .regularExpression) != nil
     let looksWritten = text.range(of: "^\\n?\\p{Lu}|[ …’«]", options: .regularExpression) != nil
-    return looksWritten && !isTechnical
+    return looksWritten && !isTechnical && !text.contains("kMDItem")
 }
 
 /// "%lld di %@" and "\(a) di \(b)" become the same text, whatever the type of the values.
@@ -142,7 +142,11 @@ func checkTranslations(root: URL) throws {
         tables[language] = NSDictionary(contentsOf: folder.appendingPathComponent("Localizable.strings"))
             as? [String: String] ?? [:]
         let info = NSDictionary(contentsOf: folder.appendingPathComponent("InfoPlist.strings")) as? [String: String]
-        check(info?["NSAppleEventsUsageDescription"]?.isEmpty == false, "\(language): the permission request is translated")
+        let permissions = ["AppleEvents", "DocumentsFolder", "DesktopFolder", "DownloadsFolder"]
+        check(
+            permissions.allSatisfy { info?["NS\($0)UsageDescription"]?.isEmpty == false },
+            "\(language): the permission requests are translated"
+        )
     }
     let used = Set(texts.filter(\.isTranslated).map(\.text))
     for (language, table) in tables.sorted(by: { $0.key < $1.key }) {

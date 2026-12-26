@@ -65,6 +65,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     func applicationDidBecomeActive(_ notification: Notification) {
         model.refreshLoginItemStatus()
         model.updateNotifications.refresh()
+        model.refreshFileAccess()
     }
 
     private func configureMainMenu() {
@@ -250,6 +251,8 @@ final class ShortcutAppModel: ObservableObject {
     @Published var shortcutToDelete: ShortcutDefinition?
     @Published private(set) var launchesAtLogin = SMAppService.mainApp.status == .enabled
     @Published private(set) var loginItemNeedsApproval = SMAppService.mainApp.status == .requiresApproval
+    @Published private(set) var fileAccessIsRefused = false
+    private var isCheckingFileAccess = false
     @Published var settingsError: SettingsError?
     @Published var transferSummary: String?
 
@@ -305,6 +308,22 @@ final class ShortcutAppModel: ObservableObject {
                 title: tr("Impossibile aggiornare l’avvio al login"),
                 message: error.localizedDescription
             )
+        }
+    }
+
+    func setSearchFindsFiles(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: SearchOptions.filesKey)
+        refreshFileAccess()
+    }
+
+    /// Asks macOS for the folders of the user the first time, then only reads the answer.
+    func refreshFileAccess() {
+        guard SearchOptions.value(from: .standard).findsFiles, !isCheckingFileAccess else { return }
+        isCheckingFileAccess = true
+        Task {
+            let isAllowed = await Task.detached(priority: .userInitiated) { FileSearch.requestAccess() }.value
+            fileAccessIsRefused = !isAllowed
+            isCheckingFileAccess = false
         }
     }
 

@@ -143,7 +143,7 @@ enum ShortcutEditorActionChecks {
     static func checkFixedNames() {
         let hotKey = ShortcutHotKey(keyCode: 0, modifiers: .command, keyLabel: "A")
         let fixed: [ShortcutActionChoice: String] = [
-            .browser: "Apri browser", .webSearch: "Cerca app e web",
+            .browser: "Apri browser", .webSearch: "Ricerca magica",
             .convertFile: "Converti file", .terminalCommand: "Comando Terminale"
         ]
         for choice in ShortcutActionChoice.allCases {
@@ -190,7 +190,7 @@ enum ShortcutEditorActionChecks {
         check(fixed.keys.allSatisfy { editableFields($0) == 0 }, "a fixed name is shown but is not a text field")
     }
 
-    /// The search action used to be called "Cerca online".
+    /// The search action used to be called "Cerca online", then "Cerca app e web".
     static func checkFormerNames() throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("FormerNameChecks-\(UUID().uuidString)", isDirectory: true)
@@ -201,10 +201,13 @@ enum ShortcutEditorActionChecks {
         try store.create(name: "Cerca online", action: .searchWeb, hotKey: hotKey(1))
         try store.create(name: "Il mio Google", action: .searchWeb, hotKey: hotKey(2))
         try store.create(name: "Cerca online", action: .openWebsite(url: "https://example.com"), hotKey: hotKey(3))
+        for (offset, name) in ["Cerca app e web", "Search apps and web", "Buscar apps y web"].enumerated() {
+            try store.create(name: name, action: .searchWeb, hotKey: hotKey(UInt16(4 + offset)))
+        }
         let before = store.shortcuts
         updateFixedNames(in: store)
         check(
-            store.shortcuts.map(\.name) == ["Cerca app e web", "Il mio Google", "Cerca online"]
+            store.shortcuts.map(\.name) == ["Ricerca magica", "Il mio Google", "Cerca online", "Ricerca magica", "Ricerca magica", "Ricerca magica"]
                 && store.shortcuts.map(\.id) == before.map(\.id)
                 && store.shortcuts.map(\.hotKey) == before.map(\.hotKey),
             "a saved search takes the new name, and names chosen by the user stay"
@@ -261,7 +264,7 @@ enum ShortcutEditorActionChecks {
             )
         }
 
-        let searchChoice = ShortcutActionChoice.allCases.first { $0.title == "Cerca app e web" }
+        let searchChoice = ShortcutActionChoice.allCases.first { $0.title == "Ricerca magica" }
         check(searchChoice != nil, "the editor offers the web search")
         if let searchChoice {
             let searchEditor = ShortcutEditorModel(existing: nil)
