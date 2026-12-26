@@ -523,6 +523,8 @@ final class FloatingCapsulePanel: NSPanel {
         guard let contentView else { return }
         contentView.layoutSubtreeIfNeeded()
         makeFirstResponder(Self.textField(in: contentView))
+        // The field chooses all its text, and the next letter would replace it.
+        if let editor = firstResponder as? NSTextView { editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0)) }
     }
 
     private static func textField(in view: NSView) -> NSTextField? {

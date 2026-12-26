@@ -93,6 +93,71 @@ func checkCenter() {
 }
 
 @MainActor
+func checkReminders() {
+    let suite = "Reminders-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    // As version 0.7.0 saved a timer.
+    let old = #"[{"id":"6D0C0F0E-0000-4000-8000-000000000001","name":"pasta","duration":600,"end":800000600}]"#
+    defaults.set(Data(old.utf8), forKey: "timers")
+    var now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+    let center = TimerCenter(defaults: defaults, now: { now })
+    var rung: [RunningTimer] = []
+    center.onRing = { rung += $0 }
+    check(center.timers.map(\.name) == ["pasta"] && center.timers[0].note == nil, "the timers of the old version are still there")
+
+    center.remind("chiamare Anna", at: now + 3_600, note: "a.md")
+    center.remind("dentista", at: now + 300, note: "b.md")
+    check(center.timers.map(\.name) == ["dentista", "pasta", "chiamare Anna"] && center.timers.countdowns.map(\.name) == ["pasta"], "reminders wait with the timers, and are not among those that count down")
+    check(center.timers.reminders == ["a.md": now + 3_600, "b.md": now + 300], "each is about its note")
+    center.remind("chiamare Anna", at: now + 7_200, note: "a.md")
+    check(center.timers.count == 3 && center.timers.reminders["a.md"] == now + 7_200, "a note has one reminder, the last")
+    check(TimerCenter(defaults: defaults, now: { now }).timers == center.timers, "they are still there after the app opens again")
+
+    let taken = center.takeReminder(of: "b.md")
+    check(taken?.name == "dentista" && center.timers.reminders["b.md"] == nil && center.takeReminder(of: "b.md") == nil, "a removed note takes its reminder away")
+    center.putBack(taken!)
+    check(center.timers.reminders["b.md"] == now + 300, "and brings it back")
+    now += 300
+    center.ringDue()
+    check(rung.map(\.name) == ["dentista"] && center.timers.reminders.count == 1, "a reminder rings once")
+    center.putBack(taken!)
+    check(center.timers.reminders["b.md"] == nil, "one that has passed does not come back")
+
+    center.again(rung[0])
+    check(center.timers.reminders["b.md"] == now + 600 && center.timers.first { $0.note == "b.md" }?.name == "dentista", "it can ring again ten minutes later")
+    let timer = center.timers.countdowns[0]
+    center.again(timer)
+    check(center.timers.countdowns.last?.end == now + timer.duration, "while a timer starts again from its duration")
+}
+
+@MainActor
+func checkRealReminder() {
+    let suite = "RealReminder-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let center = TimerCenter(defaults: defaults)
+    var rung: (name: String, date: Date)?
+    center.onRing = { rung = ($0[0].name, Date()) }
+    let date = Date() + 1.5
+    center.remind("bere acqua", at: date, note: "a.md")
+    RunLoop.main.run(until: date + 0.6)
+    let delay = rung?.date.timeIntervalSince(date) ?? 99
+    check(rung?.name == "bere acqua" && delay >= 0 && delay < 0.3 && center.timers.isEmpty, "a real reminder rings on time \(delay)")
+}
+
+@MainActor
+func checkBeats() {
+    let now = Date()
+    func beat(_ timers: [RunningTimer]) -> TimeInterval? { timers.nextBeat(after: now).map { ($0.timeIntervalSince(now) * 100).rounded() / 100 } }
+    let timer = RunningTimer(name: "", duration: 100, end: now + 99.4)
+    func reminder(_ seconds: TimeInterval) -> RunningTimer { RunningTimer(name: "", duration: 9_000, end: now + seconds, note: "a.md") }
+    check(beat([]) == nil && beat([timer]) == 0.41, "a timer beats when its seconds change")
+    check(beat([reminder(8_000)]) == 30.01 && beat([reminder(12)]) == 12.01, "a reminder is looked at now and then, and rings on time")
+    check(beat([reminder(8_000), timer]) == 0.41 && beat([reminder(0.2), timer]) == 0.21, "together, the first of the two")
+}
+
+@MainActor
 func checkSounds() throws {
     let suite = "TimerSounds-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
@@ -203,7 +268,7 @@ func checkAlert() {
     let middle = CGPoint(x: area.midX, y: area.midY)
     let search = WebSearchCoordinator(
         pointerLocation: { middle }, engine: { .google }, options: { SearchOptions(startsTimers: true) }, size: { 1 },
-        timers: center, notes: NoteBook(standardFile: URL(fileURLWithPath: "/dev/null/notes.txt"), defaults: defaults), catalog: ApplicationCatalog()
+        timers: center, notes: NoteBook(support: URL(fileURLWithPath: "/dev/null"), defaults: defaults), catalog: ApplicationCatalog()
     )
     func press(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) {
         let panel = panels()[0]
@@ -241,6 +306,9 @@ MainActor.assumeIsolated {
     }
     checkRequests()
     checkCenter()
+    checkReminders()
+    checkBeats()
+    checkRealReminder()
     do { try checkSounds() } catch { fatalError("FAIL: \(error)") }
     checkSearch()
 }

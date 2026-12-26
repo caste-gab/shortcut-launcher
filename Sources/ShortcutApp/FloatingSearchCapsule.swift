@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// Where the capsule is in its window, from the top left corner, and where it goes when it becomes larger.
+struct CapsulePlaces: Equatable {
+    var normal = CGPoint.zero
+    var expanded = CGPoint.zero
+    var expandedSize = CGSize.zero
+}
+
 /// Shows one capsule at the pointer, ready for typing, without activating the app.
 /// It closes with Esc or when it loses the keyboard.
 @MainActor
@@ -29,12 +36,16 @@ final class FloatingCapsulePresenter {
 
     /// `size` is the largest the capsule can become. Its window never changes: a window that follows the
     /// results moves in steps, and shows the content in the wrong place for a moment.
-    /// `onKeyDown` returns true for the keys it used.
+    /// With `expandedSize` there is also room for a larger capsule, around the same place.
+    /// `onKeyDown` returns true for the keys it used. While it is pinned, the capsule stays without the keyboard.
     func show(
         size: CGSize,
+        expandedSize: CGSize = .zero,
+        isPinned: @escaping () -> Bool = { false },
         onKeyDown: @escaping (NSEvent) -> Bool,
         onModifiersChange: @escaping (NSEvent.ModifierFlags) -> Void = { _ in },
-        content: some View
+        onBecomeKey: @escaping () -> Void = {},
+        content: (CapsulePlaces) -> some View
     ) {
         close()
         let pointer = pointerLocation()
@@ -48,21 +59,50 @@ final class FloatingCapsulePresenter {
             width: size.width,
             height: size.height
         )
+        let larger = CGSize(width: min(expandedSize.width, area.width), height: min(expandedSize.height, area.height))
+        let expanded = expandedSize == .zero ? frame : CGRect(
+            x: min(max(frame.midX - larger.width / 2, area.minX), area.maxX - larger.width),
+            y: max(top - larger.height, area.minY),
+            width: larger.width,
+            height: larger.height
+        )
+        let whole = frame.union(expanded)
+        func place(of part: CGRect) -> CGPoint { CGPoint(x: part.minX - whole.minX, y: whole.maxY - part.maxY) }
         let margin = TerminalCapsuleMetrics.shadowMargin
-        let panel = FloatingCapsulePanel(contentRect: frame.insetBy(dx: -margin, dy: -margin))
+        let panel = FloatingCapsulePanel(contentRect: whole.insetBy(dx: -margin, dy: -margin))
         panel.onModifiersChange = onModifiersChange
+        panel.onBecomeKey = onBecomeKey
         panel.onKeyDown = { [weak self] event in
-            guard event.keyCode == 53 else { return onKeyDown(event) }
+            if onKeyDown(event) { return true }
+            guard event.keyCode == 53 else { return false }
             self?.close()
             return true
         }
-        panel.onResignKey = { [weak self] in self?.close() }
-        let hostingView = FloatingCapsuleHostingView(rootView: content)
+        panel.onResignKey = { [weak self] in if !isPinned() { self?.close() } }
+        let hostingView = FloatingCapsuleHostingView(
+            rootView: content(CapsulePlaces(normal: place(of: frame), expanded: place(of: expanded), expandedSize: expanded.size))
+        )
         hostingView.sizingOptions = []
         panel.contentView = hostingView
         window = panel
         panel.makeKeyAndOrderFront(nil)
         panel.focusTextField()
+    }
+
+    var hasKeyboard: Bool { window?.isKeyWindow == true }
+
+    func takeKeyboard() {
+        window?.makeKey()
+    }
+
+    /// Goes back to the field, with the cursor after its text.
+    func focusField() {
+        window?.focusTextField()
+        // SwiftUI may still have to put the field back.
+        guard let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor else {
+            Task { @MainActor [weak window] in window?.focusTextField() }
+            return
+        }
     }
 
     func close() {
@@ -73,11 +113,18 @@ final class FloatingCapsulePresenter {
     }
 }
 
-/// The black glass around the content of a search capsule. Only its height changes, smoothly, and the
-/// field stays at the top.
+/// The black glass around the content of a search capsule. Its height follows the results, smoothly, and the
+/// field stays at the top. It becomes wider only to show something else in the same place.
 struct FloatingSearchSurface: ViewModifier {
     @Environment(\.capsuleScale) private var scale
     let size: CGSize
+    var place = CGPoint.zero
+    var isExpanded = false
+
+    private var animation: Animation? {
+        guard Motion.isOn else { return nil }
+        return isExpanded ? .spring(response: 0.36, dampingFraction: 0.8) : .easeOut(duration: 0.16)
+    }
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: scale(CapsuleStyle.height) / 2, style: .circular)
@@ -90,10 +137,11 @@ struct FloatingSearchSurface: ViewModifier {
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(shape)
             .modifier(FloatingCapsuleSurface(shape: shape, isFocused: true))
-            .animation(Motion.isOn ? .easeOut(duration: 0.16) : nil, value: size.height)
             .modifier(PopIn())
+            .offset(x: place.x, y: place.y)
+            .animation(animation, value: size)
             .padding(TerminalCapsuleMetrics.shadowMargin)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

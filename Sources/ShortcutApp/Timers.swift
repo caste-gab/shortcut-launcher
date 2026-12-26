@@ -1,11 +1,14 @@
 import AppKit
 import ShortcutCore
 
+/// A timer, or a reminder: a timer about a note, which rings at an hour instead of after a while.
 struct RunningTimer: Codable, Equatable, Identifiable {
     var id = UUID()
     let name: String
     let duration: TimeInterval
     let end: Date
+    /// The file of the note, for a reminder.
+    var note: String?
 
     var title: String { name.isEmpty ? tr("Timer") : name }
 
@@ -19,10 +22,32 @@ struct RunningTimer: Codable, Equatable, Identifiable {
     }
 }
 
+extension [RunningTimer] {
+    /// The timers without the reminders: the user looks at them while they count.
+    var countdowns: [RunningTimer] { filter { $0.note == nil } }
+
+    /// When each note has a reminder.
+    var reminders: [String: Date] {
+        reduce(into: [:]) { dates, timer in timer.note.map { dates[$0] = timer.end } }
+    }
+
+    /// When to look at them again. The seconds are only for who counts: a reminder can be days away, and is
+    /// looked at now and then because the time spent asleep does not move a clock of the system.
+    func nextBeat(after date: Date) -> Date? {
+        let count = countdowns.first.map { timer -> TimeInterval in
+            let remaining = timer.remaining(at: date)
+            return remaining - remaining.rounded(.down)
+        }
+        let reminder = first { $0.note != nil }.map { Swift.min(30, $0.remaining(at: date)) }
+        return [count, reminder].compactMap { $0 }.min().map { date.addingTimeInterval($0 + 0.01) }
+    }
+}
+
 /// The timers of the user. They are saved until they ring, so closing or updating the app does not lose them.
 @MainActor
 final class TimerCenter: ObservableObject {
     private static let key = "timers"
+    static let snooze: TimeInterval = 10 * 60
 
     /// The first to ring is the first.
     @Published private(set) var timers: [RunningTimer]
@@ -45,8 +70,38 @@ final class TimerCenter: ObservableObject {
     }
 
     func start(duration: TimeInterval, name: String) {
-        let timer = RunningTimer(name: name, duration: duration, end: now().addingTimeInterval(duration))
-        change(to: (timers + [timer]).sorted { $0.end < $1.end })
+        add(RunningTimer(name: name, duration: duration, end: now().addingTimeInterval(duration)))
+    }
+
+    /// In place of the reminder the note already had.
+    func remind(_ name: String, at date: Date, note: String) {
+        let others = timers.filter { $0.note != note }
+        add(RunningTimer(name: name, duration: date.timeIntervalSince(now()), end: date, note: note), to: others)
+    }
+
+    /// Rings again: a timer after its whole duration, a reminder in a few minutes.
+    func again(_ timer: RunningTimer) {
+        if let note = timer.note {
+            remind(timer.name, at: now().addingTimeInterval(Self.snooze), note: note)
+        } else {
+            start(duration: timer.duration, name: timer.name)
+        }
+    }
+
+    /// Removes the reminder of a note, and gives it back for when the note returns.
+    @discardableResult
+    func takeReminder(of note: String) -> RunningTimer? {
+        let reminder = timers.first { $0.note == note }
+        if let reminder { remove(reminder.id) }
+        return reminder
+    }
+
+    func putBack(_ reminder: RunningTimer) {
+        if reminder.end > now() { add(reminder, to: timers.filter { $0.note != reminder.note }) }
+    }
+
+    private func add(_ timer: RunningTimer, to others: [RunningTimer]? = nil) {
+        change(to: ((others ?? timers) + [timer]).sorted { $0.end < $1.end })
     }
 
     func remove(_ id: UUID) {
@@ -73,11 +128,11 @@ final class TimerCenter: ObservableObject {
         onTick()
     }
 
-    /// One clock for every timer. It beats when the seconds of the next one change, so that one rings on time.
+    /// One clock for every timer.
     private func startClock() {
         clock?.invalidate()
         clock = nil
-        guard let next = timers.first else {
+        guard let next = timers.nextBeat(after: now()) else {
             if let activity { ProcessInfo.processInfo.endActivity(activity) }
             activity = nil
             return
@@ -86,13 +141,11 @@ final class TimerCenter: ObservableObject {
             // Without this macOS slows down an app that has no window in front, and the timer rings late.
             activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "timers")
         }
-        let remaining = next.remaining(at: now())
-        let clock = Timer(
-            fire: Date(timeIntervalSinceNow: remaining - remaining.rounded(.down) + 0.01), interval: 1, repeats: true
-        ) { [weak self] _ in
+        let clock = Timer(fire: Date(timeIntervalSinceNow: next.timeIntervalSince(now())), interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.ringDue()
                 self?.onTick()
+                self?.startClock()
             }
         }
         RunLoop.main.add(clock, forMode: .common)

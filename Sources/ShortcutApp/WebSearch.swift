@@ -86,9 +86,10 @@ enum SearchResult: Identifiable, Equatable {
     case startTimer(duration: TimeInterval, name: String)
     case timer(RunningTimer)
     case newNote(String)
-    case note(QuickNote)
+    case newReminder(String, ReminderRequest)
+    case note(QuickNote, reminder: Date?)
     case restoreNote(QuickNote)
-    case notesFile(URL)
+    case notesFolder(URL)
     case shortcut(ShortcutDefinition)
     case application(InstalledApplication)
     case file(FoundFile)
@@ -101,9 +102,10 @@ enum SearchResult: Identifiable, Equatable {
         case .startTimer(let duration, _): "start-\(duration)"
         case .timer(let timer): "timer-\(timer.id)"
         case .newNote: "new-note"
-        case .note(let note): "note-\(note.id)"
+        case .newReminder: "new-reminder"
+        case .note(let note, _): "note-\(note.id)"
         case .restoreNote: "restore-note"
-        case .notesFile: "notes-file"
+        case .notesFolder: "notes-folder"
         case .shortcut(let shortcut): "shortcut-\(shortcut.id)"
         case .application(let application): application.url.path
         case .file(let file): file.id
@@ -114,10 +116,10 @@ enum SearchResult: Identifiable, Equatable {
     /// What the result opens: an app, a file, or a web page. The others do something else.
     var url: URL? {
         switch self {
-        case .calculation, .conversion, .startTimer, .timer, .newNote, .note, .restoreNote, .shortcut: nil
+        case .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .shortcut: nil
         case .application(let application): application.url
         case .file(let file): file.url
-        case .notesFile(let url): url
+        case .notesFolder(let url): url
         case .site(_, _, let url), .web(_, let url): url
         }
     }
@@ -132,8 +134,8 @@ enum SearchResult: Identifiable, Equatable {
 
     var isInFinder: Bool {
         switch self {
-        case .application, .file, .notesFile: true
-        case .site, .calculation, .conversion, .startTimer, .timer, .newNote, .note, .restoreNote, .shortcut, .web: false
+        case .application, .file: true
+        case .site, .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .notesFolder, .shortcut, .web: false
         }
     }
 }
@@ -148,7 +150,7 @@ enum SearchMessage {
         case .reading: tr("Cerco nella tua cartella utente…")
         case .nothingFound: tr("Nessun file trovato")
         case .writeNote: tr("Scrivi cosa ricordare")
-        case .noteNotSaved: tr("Non riesco a scrivere nel file degli appunti")
+        case .noteNotSaved: tr("Non riesco a scrivere nella cartella degli appunti")
         }
     }
 }
@@ -161,7 +163,7 @@ final class WebSearchModel: ObservableObject {
     private static let mostRows = 8
     /// Offered when the user has not written how long.
     private static let usualDurations: [TimeInterval] = [5 * 60, 10 * 60, 25 * 60]
-    /// The last ones: the others are in their file.
+    /// The last ones: the others are found by their words, or in their folder.
     private static let mostNotes = 6
     /// The room the capsule needs at its normal size.
     static let largestSize = size(rows: mostRows, scale: CapsuleScale())
@@ -183,13 +185,15 @@ final class WebSearchModel: ObservableObject {
     @Published private var rows = 0
     /// While ⌘ is held, an app or a file is shown in the Finder instead of being opened.
     @Published var isCommandDown = false
+    /// The note the user is writing, in place of the results.
+    @Published var openNote: NoteEditorModel?
     @Published var query = "" {
         didSet {
             guard query != oldValue else { return }
             hasMoved = false
             fileSearch?.cancel()
             fileSearch = nil
-            // Only when they are needed: the file may be in a folder that macOS asks about.
+            // Only when they are needed: they may be in a folder that macOS asks about.
             if isAboutNotes, !hasReadNotes {
                 hasReadNotes = true
                 readNotes()
@@ -205,11 +209,15 @@ final class WebSearchModel: ObservableObject {
     var notes: [QuickNote] = [] {
         didSet { if isAboutNotes { update(keeping: selected?.id) } }
     }
+    /// When each note has a reminder, by the name of its file.
+    @Published var reminders: [String: Date] = [:] {
+        didSet { if isAboutNotes { update(keeping: selected?.id) } }
+    }
     /// The one that can be put back.
     var removedNote: QuickNote? {
         didSet { if isAboutNotes { update(keeping: selected?.id) } }
     }
-    var notesFile: URL?
+    var notesFolder: URL?
     var readNotes: () -> Void = {}
     var applications: [InstalledApplication] {
         // Return must keep opening what the user is looking at.
@@ -243,6 +251,7 @@ final class WebSearchModel: ObservableObject {
 
     var size: CGSize { Self.size(rows: rows, scale: scale) }
     var largestSize: CGSize { Self.size(rows: Self.mostRows, scale: scale) }
+    var noteSize: CGSize { CGSize(width: scale(620), height: scale(500)) }
 
     var selectionShowsInFinder: Bool { isCommandDown && selected?.isInFinder == true }
 
@@ -359,7 +368,7 @@ final class WebSearchModel: ObservableObject {
         return [.startTimer(duration: duration, name: request.name)] + running
     }
 
-    /// A new note, with the ones that have the same words, or the last notes.
+    /// A new note, with its reminder and the notes that have the same words, or the last notes.
     private func noteResults(for text: String) -> [SearchResult] {
         guard text.isEmpty else {
             let words = Self.plain(text).split(separator: " ")
@@ -367,11 +376,21 @@ final class WebSearchModel: ObservableObject {
                 let note = Self.plain(note.text)
                 return words.allSatisfy { note.contains($0) }
             }
-            return [.newNote(text)] + similar.prefix(Self.mostNotes).map(SearchResult.note)
+            var new = [SearchResult.newNote(text)]
+            // Who writes the hour wants to be reminded. A day alone can also be part of the note.
+            if let request = ReminderRequest(text) { new.insert(.newReminder(text, request), at: request.hasTime ? 0 : 1) }
+            return new + similar.prefix(Self.mostNotes).map(result)
         }
         let removed = removedNote.map { [SearchResult.restoreNote($0)] } ?? []
-        guard !notes.isEmpty, let notesFile else { return removed }
-        return notes.prefix(Self.mostNotes).map(SearchResult.note) + removed + [.notesFile(notesFile)]
+        guard !notes.isEmpty, let notesFolder else { return removed }
+        // What is about to ring, then the last ones.
+        let waiting = notes.filter { reminders[$0.name] != nil }.sorted { reminders[$0.name]! < reminders[$1.name]! }
+        let others = notes.filter { reminders[$0.name] == nil }
+        return (waiting + others).prefix(Self.mostNotes).map(result) + removed + [.notesFolder(notesFolder)]
+    }
+
+    private func result(for note: QuickNote) -> SearchResult {
+        .note(note, reminder: reminders[note.name])
     }
 
     private static func plain(_ text: String) -> String {
@@ -429,6 +448,9 @@ final class WebSearchCoordinator {
     private let catalog: ApplicationCatalog
     private let files = FileIndex()
     private var updates: Set<AnyCancellable> = []
+    private var removedReminders: [String: RunningTimer] = [:]
+    /// What is in the open capsule.
+    private weak var model: WebSearchModel?
 
     init(
         pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },
@@ -463,15 +485,18 @@ final class WebSearchCoordinator {
         onOpen: @escaping @MainActor (URL) -> Void
     ) {
         guard !presenter.isOpen else {
-            close()
+            // An open note stays there while the user looks at another app, and comes back to write in it.
+            if model?.openNote != nil, !presenter.hasKeyboard { presenter.takeKeyboard() } else { close() }
             return
         }
         let model = WebSearchModel(
             engine: engine(), applications: catalog.applications, shortcuts: shortcuts, options: options(),
             scale: presenter.scale(chosen: size(), fitting: WebSearchModel.largestSize), files: files
         )
-        model.timers = timers.timers
-        model.notesFile = notes.url
+        self.model = model
+        model.timers = timers.timers.countdowns
+        model.reminders = timers.timers.reminders
+        model.notesFolder = notes.url
         model.readNotes = { [notes, weak model] in
             notes.read()
             model?.showNotes(of: notes)
@@ -479,15 +504,29 @@ final class WebSearchCoordinator {
         model.query = text
         updates = [
             catalog.$applications.dropFirst().sink { [weak model] in model?.applications = $0 },
-            timers.$timers.dropFirst().sink { [weak model] in model?.timers = $0 }
+            timers.$timers.dropFirst().sink { [weak model] in
+                model?.timers = $0.countdowns
+                model?.reminders = $0.reminders
+            }
         ]
         let open: @MainActor (SearchResult, NSEvent.ModifierFlags) -> Void = { [weak self] result, modifiers in
             guard let self else { return }
             switch result {
             case .newNote(let text):
-                guard notes.add(text) else { return model.show(.noteNotSaved) }
+                guard notes.add(text) != nil else { return model.show(.noteNotSaved) }
+            case .newReminder(let text, let request):
+                guard let note = notes.add(text) else { return model.show(.noteNotSaved) }
+                timers.remind(request.title, at: request.date, note: note.name)
             case .restoreNote:
-                return change(notes, in: model) { notes.restore() }
+                return change(notes, in: model) { [self] in
+                    let name = notes.lastRemoved?.name
+                    guard notes.restore() else { return false }
+                    if let reminder = name.flatMap({ removedReminders.removeValue(forKey: $0) }) { timers.putBack(reminder) }
+                    return true
+                }
+            case .note(let note, _) where !modifiers.contains(.command):
+                model.openNote = NoteEditorModel(note: notes.current(note) ?? note, notes: notes)
+                return
             default: break
             }
             // A shortcut may open another capsule, which needs the keyboard.
@@ -496,10 +535,10 @@ final class WebSearchCoordinator {
             case .calculation(let calculation): copy(calculation.copied())
             case .conversion(let conversion): copy(conversion.copied())
             case .startTimer(let duration, let name): timers.start(duration: duration, name: name)
-            case .note(let note): copy(note.text)
+            case .note(let note, _): copy(note.text.trimmingCharacters(in: .newlines))
             case .shortcut(let shortcut): onRun(shortcut.id)
             // Return on a running timer only closes the capsule: removing it by mistake would be easy.
-            case .timer, .newNote, .restoreNote, .notesFile, .site, .application, .file, .web: break
+            case .timer, .newNote, .newReminder, .restoreNote, .notesFolder, .site, .application, .file, .web: break
             }
             guard let url = result.url else { return }
             if modifiers.contains(.command), result.isInFinder { showInFinder(url) } else { onOpen(url) }
@@ -507,13 +546,26 @@ final class WebSearchCoordinator {
         let remove: @MainActor (SearchResult) -> Void = { [weak self, timers, notes] result in
             switch result {
             case .timer(let timer): timers.remove(timer.id)
-            case .note(let note): self?.change(notes, in: model) { notes.remove(note) }
+            case .note(let note, _):
+                self?.change(notes, in: model) {
+                    guard notes.remove(note) else { return false }
+                    self?.takeReminder(of: note)
+                    return true
+                }
             default: break
             }
         }
         presenter.show(
             size: model.largestSize,
-            onKeyDown: { event in
+            expandedSize: model.options.takesNotes ? model.noteSize : .zero,
+            isPinned: { model.openNote != nil },
+            onKeyDown: { [weak self] event in
+                guard model.openNote == nil else {
+                    // The keys of the list do nothing here: the note has its own.
+                    guard event.keyCode == 53 else { return false }
+                    self?.leaveNote()
+                    return true
+                }
                 switch event.keyCode {
                 case 51 where event.modifierFlags.contains(.command):
                     guard let result = model.selected, result.isRemovable else { return false }
@@ -526,12 +578,44 @@ final class WebSearchCoordinator {
                 return true
             },
             onModifiersChange: { model.isCommandDown = $0.contains(.command) },
-            content: WebSearchView(model: model, remove: remove) { open($0, NSEvent.modifierFlags) }
+            onBecomeKey: { model.openNote?.readAgain() },
+            content: { places in
+                WebSearchView(
+                    model: model, places: places, remove: remove, leaveNote: { [weak self] in self?.leaveNote() },
+                    removeReminder: { [timers] in timers.takeReminder(of: $0.name) }
+                ) {
+                    open($0, NSEvent.modifierFlags)
+                }
+            }
         )
     }
 
+    /// Goes back to the list, which is as it was before.
+    private func leaveNote() {
+        guard let model, let note = model.openNote, note.leave() else { return }
+        if notes.current(note.note) == nil { takeReminder(of: note.note) }
+        model.openNote = nil
+        notes.read()
+        model.showNotes(of: notes)
+        presenter.focusField()
+    }
+
     func close() {
+        if let note = model?.openNote {
+            guard note.leave() else { return }
+            model?.openNote = nil
+        }
         presenter.close()
+    }
+
+    /// The reminder of a note goes and comes back with it.
+    private func takeReminder(of note: QuickNote) {
+        removedReminders[note.name] = timers.takeReminder(of: note.name)
+    }
+
+    /// To call before the app quits.
+    func saveNote() {
+        model?.openNote?.save()
     }
 
     private func change(_ notes: NoteBook, in model: WebSearchModel, _ action: () -> Bool) {
@@ -550,7 +634,10 @@ private extension WebSearchModel {
 
 struct WebSearchView: View {
     @ObservedObject var model: WebSearchModel
+    var places = CapsulePlaces()
     var remove: (SearchResult) -> Void = { _ in }
+    var leaveNote: () -> Void = {}
+    var removeReminder: (QuickNote) -> Void = { _ in }
     let open: (SearchResult) -> Void
 
     private var scale: CapsuleScale { model.scale }
@@ -558,6 +645,27 @@ struct WebSearchView: View {
     private var leadingInset: CGFloat { scale(WebSearchModel.listInset) + scale(SearchResultRow.inset) }
 
     var body: some View {
+        Group {
+            // Each part has its own size from the start: the glass around it is what grows.
+            if let note = model.openNote {
+                NoteEditorView(
+                    model: note, reminder: model.reminders[note.note.name], leadingInset: leadingInset,
+                    back: leaveNote, removeReminder: { removeReminder(note.note) }
+                )
+                    .frame(width: places.expandedSize.width, height: places.expandedSize.height)
+            } else {
+                search.frame(width: model.size.width)
+            }
+        }
+        .modifier(FloatingSearchSurface(
+            size: model.openNote == nil ? model.size : places.expandedSize,
+            place: model.openNote == nil ? places.normal : places.expanded,
+            isExpanded: model.openNote != nil
+        ))
+        .environment(\.capsuleScale, scale)
+    }
+
+    private var search: some View {
         VStack(spacing: 0) {
             field
             if let message = model.message {
@@ -592,8 +700,6 @@ struct WebSearchView: View {
                 }
             }
         }
-        .modifier(FloatingSearchSurface(size: model.size))
-        .environment(\.capsuleScale, scale)
     }
 
     private var placeholder: String {
@@ -666,19 +772,23 @@ private struct SearchResultRow: View {
                     CapsuleChip(systemImage: "square.and.pencil", color: .sun, isSelected: isSelected)
                     CapsuleLabel(title: text)
                     kind(tr("Aggiungi agli appunti"))
-                case .note(let note):
-                    CapsuleChip(systemImage: "note.text", color: .sun, isSelected: isSelected)
-                    CapsuleLabel(title: note.text)
-                    if isSelected { kind(tr("Copia")) }
+                case .newReminder(_, let request):
+                    CapsuleChip(systemImage: "bell.fill", color: .coral, isSelected: isSelected)
+                    CapsuleLabel(title: request.title, detail: shortDate(request.date))
+                    kind(tr("Ricordamelo"))
+                case .note(let note, let reminder):
+                    CapsuleChip(systemImage: reminder == nil ? "note.text" : "bell.fill", color: reminder == nil ? .sun : .coral, isSelected: isSelected)
+                    CapsuleLabel(title: note.title, detail: reminder.map(shortDate) ?? note.detail)
+                    if isSelected || isCommandUsed { kind(isCommandUsed ? tr("Copia") : tr("Apri")) }
                     Color.clear.frame(width: scale(24), height: 1)
                 case .restoreNote(let note):
                     CapsuleChip(systemImage: "arrow.uturn.backward", color: .sun, isSelected: isSelected)
-                    CapsuleLabel(title: note.text)
+                    CapsuleLabel(title: note.title)
                     kind(tr("Tolto: rimettilo"))
-                case .notesFile(let url):
-                    CapsuleChip(systemImage: "doc.text", color: .sun, isSelected: isSelected)
+                case .notesFolder:
+                    CapsuleChip(systemImage: "folder", color: .sun, isSelected: isSelected)
                     CapsuleLabel(title: tr("Tutti gli appunti"))
-                    kind(showsInFinder ? tr("Mostra nel Finder") : url.lastPathComponent)
+                    kind(tr("Mostra nel Finder"))
                 case .shortcut(let shortcut):
                     CapsuleChip(
                         systemImage: ShortcutActionChoice(shortcut.action).systemImage,
@@ -691,7 +801,7 @@ private struct SearchResultRow: View {
                 case .application(let application):
                     icon(NSWorkspace.shared.icon(forFile: application.url.path))
                     CapsuleLabel(title: application.name)
-                    kind(showsInFinder ? tr("Mostra nel Finder") : tr("App"))
+                    kind(isCommandUsed ? tr("Mostra nel Finder") : tr("App"))
                 case .file(let file):
                     icon(file.icon)
                     // The folder tells apart files with the same name. Its end says more than its start.
@@ -707,7 +817,7 @@ private struct SearchResultRow: View {
                     }
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if showsInFinder { kind(tr("Mostra nel Finder")) }
+                    if isCommandUsed { kind(tr("Mostra nel Finder")) }
                 case .web(let text, _):
                     CapsuleChip(systemImage: "globe", color: .sky, isSelected: isSelected)
                     CapsuleLabel(title: text)
@@ -744,13 +854,13 @@ private struct SearchResultRow: View {
     private var removal: (help: String, label: String)? {
         switch result {
         case .timer(let timer): (tr("Togli il timer ⌘⌫"), tr("Togli \(timer.title)"))
-        case .note(let note): (tr("Togli l’appunto ⌘⌫"), tr("Togli \(note.text)"))
+        case .note(let note, _): (tr("Togli l’appunto ⌘⌫"), tr("Togli \(note.title)"))
         default: nil
         }
     }
 
-    /// Said by the row that Return opens and by the one under the pointer.
-    private var showsInFinder: Bool { isCommandDown && (isSelected || hover.isInside) }
+    /// The row that Return opens, or the one under the pointer, says what ⌘ changes.
+    private var isCommandUsed: Bool { isCommandDown && (isSelected || hover.isInside) }
 
     private func icon(_ image: NSImage) -> some View {
         Image(nsImage: image)

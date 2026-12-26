@@ -73,7 +73,7 @@ final class TimerAlertCoordinator {
         ring()
         for timer in timers {
             NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested, userInfo: [
-                .announcement: "\(timer.title): \(tr("Tempo scaduto"))",
+                .announcement: "\(timer.title): \(timer.note == nil ? tr("Tempo scaduto") : tr("Promemoria"))",
                 .priority: NSAccessibilityPriorityLevel.high.rawValue
             ])
         }
@@ -137,11 +137,17 @@ struct TimerAlertView: View {
         VStack(spacing: 0) {
             ForEach(model.ended) { timer in
                 HStack(spacing: scale(10)) {
-                    CapsuleChip(systemImage: "timer", color: .coral)
+                    CapsuleChip(systemImage: timer.note == nil ? "timer" : "bell.fill", color: .coral)
                     CapsuleLabel(title: timer.title, detail: detail(of: timer))
-                    Button(tr("Ricomincia")) { startAgain(timer) }
-                        .buttonStyle(CapsuleButtonStyle())
-                        .help(tr("Riavvia \(TimerRequest.written(timer.duration))"))
+                    if timer.note == nil {
+                        Button(tr("Ricomincia")) { startAgain(timer) }
+                            .buttonStyle(CapsuleButtonStyle())
+                            .help(tr("Riavvia \(TimerRequest.written(timer.duration))"))
+                    } else {
+                        Button(tr("Tra 10 min")) { startAgain(timer) }
+                            .buttonStyle(CapsuleButtonStyle())
+                            .help(tr("Ricordamelo di nuovo tra 10 minuti"))
+                    }
                     Button(tr("Ferma")) { stop(timer) }
                         .buttonStyle(CapsuleButtonStyle(kind: .primary))
                 }
@@ -171,6 +177,7 @@ struct TimerAlertView: View {
 
     /// One that ended while the app was closed says when.
     private func detail(of timer: RunningTimer) -> String {
+        guard timer.note == nil else { return "\(tr("Promemoria")) · \(shortDate(timer.end))" }
         guard Date().timeIntervalSince(timer.end) > 60 else {
             return "\(tr("Tempo scaduto")) · \(TimerRequest.written(timer.duration))"
         }

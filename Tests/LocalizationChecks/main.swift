@@ -76,7 +76,8 @@ func literals(in source: String, file: String) -> [Literal] {
                 index += 1
             }
         }
-        found.append(Literal(place: place, text: text, isTranslated: isTranslated))
+        // The raw strings are patterns, not texts.
+        if !matches("#", at: start - 1) { found.append(Literal(place: place, text: text, isTranslated: isTranslated)) }
         return index + 1
     }
 
@@ -89,7 +90,7 @@ let untranslated: Set<String> = [
     // The updates: names in the property list of an app, the request to GitHub, and the command that reopens the app.
     "CFBundleShortVersionString", "LSMinimumSystemVersion", "ShortcutLauncher", "User-Agent",
     "while /bin/kill -0 ", " 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open ",
-    "Library", "Library/Mobile Documents/com~apple~CloudDocs", "iCloud Drive", "Pods", "DerivedData", "Shortcut Launcher", "ShortcutLauncherV2", "OK", "English", "Italiano", "Español",
+    "Library", "Library/Mobile Documents/com~apple~CloudDocs", "iCloud Drive", "Pods", "DerivedData", "Shortcut Launcher", "ShortcutLauncherV2", "Notes", "notes-old \u{FFFC}.txt", "OK", "English", "Italiano", "Español",
     // The sound of a timer, the first keywords of the search, the size of an image, and what stands for the arrow in "10 km → mi".
     "Glass", "Library/Sounds", "YouTube", "Wikipedia", "Google Maps", "\u{FFFC} px", " in ",
     "Google", "DuckDuckGo", "Bing", "Ecosia", "Brave Search", "Qwant",
@@ -125,10 +126,11 @@ func checkTranslations(root: URL) throws {
     let sources = root.appendingPathComponent("Sources")
     let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
         .compactMap { $0 as? URL }
-        // The commands sent to the shell and to the Finder, and the names of the units in the three languages,
+        // The commands sent to the shell and to the Finder, the names of the units, and the words
+        // that say when in the three languages,
         // are not read by the user.
         .filter { $0.pathExtension == "swift" && !$0.path.contains("Checks/")
-            && !["TerminalCommandRunner.swift", "FinderSelectedFile.swift", "UnitNames.swift"].contains($0.lastPathComponent) }
+            && !["TerminalCommandRunner.swift", "FinderSelectedFile.swift", "UnitNames.swift", "ReminderRequest.swift"].contains($0.lastPathComponent) }
     check(files.count > 20, "the source code is found")
     let texts = try files.flatMap {
         literals(in: try String(contentsOf: $0, encoding: .utf8), file: $0.lastPathComponent)

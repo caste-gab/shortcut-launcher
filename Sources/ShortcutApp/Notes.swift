@@ -1,67 +1,131 @@
 import Foundation
 import ShortcutCore
 
-/// The notes of the user, kept in a text file of theirs.
+/// The notes of the user, each in a Markdown file.
 @MainActor
 final class NoteBook: ObservableObject {
-    private static let key = "notesFile"
+    private static let folderKey = "notesFolder"
+    /// The text file chosen in version 0.7.0.
+    private static let oldFileKey = "notesFile"
 
     @Published private(set) var notes: [QuickNote] = []
     /// The notes removed since the app was opened, to put them back. The last one is the last removed.
-    @Published private var removed: [QuickNote] = []
-    @Published private(set) var url: URL
+    private var removed: [QuickNote] = []
+    @Published private var folder: NoteFolder
 
+    private let support: URL
     private let defaults: UserDefaults
-    private var file: NoteFile { NoteFile(url: url) }
+    private let trash: (URL) throws -> Void
 
-    init(standardFile: URL, defaults: UserDefaults = .standard) {
+    /// `support` is the folder of the app, which holds the notes until the user chooses another place.
+    init(
+        support: URL,
+        defaults: UserDefaults = .standard,
+        trash: @escaping (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+    ) {
+        self.support = support
         self.defaults = defaults
-        url = defaults.string(forKey: Self.key).map { URL(fileURLWithPath: $0) } ?? standardFile
+        self.trash = trash
+        folder = NoteFolder(
+            url: defaults.string(forKey: Self.folderKey).map { URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? support.appendingPathComponent("Notes", isDirectory: true)
+        )
     }
 
+    var url: URL { folder.url }
     var lastRemoved: QuickNote? { removed.last }
 
-    /// The user may have written in the file with another app.
+    /// The user may have changed the files with another app.
     func read() {
-        notes = (try? file.notes()) ?? []
+        takeOldNotes()
+        notes = (try? folder.notes()) ?? []
     }
 
-    /// Each change says whether it reached the file.
-    func add(_ text: String) -> Bool {
-        change { try file.add(text); return true }
+    /// The note as it is now in its file.
+    func current(_ note: QuickNote) -> QuickNote? {
+        folder.note(named: note.name)
+    }
+
+    /// Each change says whether it reached the disk. Nil when the note could not be saved.
+    @discardableResult
+    func add(_ text: String) -> QuickNote? {
+        var note: QuickNote?
+        return change { note = try folder.add(text) } ? note : nil
+    }
+
+    /// Nil when the note could not be saved.
+    func save(_ text: String, as note: QuickNote) -> QuickNote? {
+        try? folder.save(text, as: note)
     }
 
     func remove(_ note: QuickNote) -> Bool {
-        change {
-            guard try file.remove(note) else { return false }
+        // What is in the file now is what has to come back.
+        guard let note = current(note) else { return false }
+        return change {
+            try trash(folder.file(of: note))
             removed.append(note)
-            return true
         }
     }
 
     func restore() -> Bool {
-        change {
-            guard let note = removed.last else { return false }
-            try file.restore(note)
+        guard let note = removed.last else { return false }
+        return change {
+            try folder.restore(note)
             removed.removeLast()
-            return true
         }
     }
 
-    /// A text file, or a folder that will hold one. The notes already written stay in the old file.
-    func choose(_ choice: URL) throws {
-        var isFolder: ObjCBool = false
-        FileManager.default.fileExists(atPath: choice.path, isDirectory: &isFolder)
-        let url = isFolder.boolValue ? choice.appendingPathComponent(tr("Appunti") + ".txt") : choice
-        let notes = try NoteFile(url: url).notes()
-        defaults.set(url.path, forKey: Self.key)
-        self.url = url
-        self.notes = notes
+    /// The notes already written stay in the old folder.
+    func choose(_ url: URL) throws {
+        // Unlike a folder still to be made, one the user can choose is there.
+        _ = try FileManager.default.contentsOfDirectory(atPath: url.path)
+        guard FileManager.default.isWritableFile(atPath: url.path) else { throw CocoaError(.fileWriteNoPermission) }
+        takeOldNotes()
+        defaults.set(url.path, forKey: Self.folderKey)
+        folder = NoteFolder(url: url)
         removed = []
+        read()
     }
 
-    private func change(_ action: () throws -> Bool) -> Bool {
+    private func change(_ action: () throws -> Void) -> Bool {
         defer { read() }
-        return (try? action()) ?? false
+        do {
+            try action()
+            return true
+        } catch {
+            return false
+        }
     }
+
+    /// Runs every time: the user may go back to the old version for a while, and write there.
+    private func takeOldNotes() {
+        let old = support.appendingPathComponent("notes.txt")
+        if FileManager.default.fileExists(atPath: old.path) {
+            var number = 1
+            var kept: URL
+            repeat {
+                kept = support.appendingPathComponent(number == 1 ? "notes-old.txt" : "notes-old \(number).txt")
+                number += 1
+            } while FileManager.default.fileExists(atPath: kept.path)
+            // Renamed first: a file that kept its name would be taken again and again.
+            if (try? FileManager.default.moveItem(at: old, to: kept)) != nil, (try? folder.takeNotes(from: kept)) == nil {
+                try? FileManager.default.moveItem(at: kept, to: old)
+            }
+        }
+        // This one is not ours to rename.
+        if let chosen = defaults.string(forKey: Self.oldFileKey), (try? folder.takeNotes(from: URL(fileURLWithPath: chosen))) != nil {
+            defaults.removeObject(forKey: Self.oldFileKey)
+        }
+    }
+}
+
+/// Today 18:00, tomorrow 09:00, or 5 Jan 2027 09:00, in the language of the app and with the hours of the Mac.
+func shortDate(_ date: Date) -> String {
+    let format = DateFormatter()
+    let region = Locale.current.region.map { "_\($0.identifier)" } ?? ""
+    format.locale = Locale(identifier: currentLanguageCode() + region)
+    format.dateStyle = .medium
+    format.timeStyle = .short
+    format.doesRelativeDateFormatting = true
+    return format.string(from: date)
 }

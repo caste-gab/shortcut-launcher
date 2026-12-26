@@ -47,7 +47,7 @@ func capsuleFrame(in panel: NSPanel, size: CGFloat = 1) -> CGRect {
 
 /// Nothing is written in the settings of the user.
 let noTimers = TimerCenter(defaults: UserDefaults(suiteName: "WebSearchChecks-timers")!)
-let noNotes = NoteBook(standardFile: URL(fileURLWithPath: "/dev/null/notes.txt"), defaults: UserDefaults(suiteName: "WebSearchChecks-notes")!)
+let noNotes = NoteBook(support: URL(fileURLWithPath: "/dev/null"), defaults: UserDefaults(suiteName: "WebSearchChecks-notes")!)
 
 func checkEngines() {
     let hosts = SearchEngine.allCases.compactMap { $0.url(for: "prova")?.host }

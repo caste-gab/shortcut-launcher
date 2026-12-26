@@ -110,7 +110,7 @@ final class QuickSearchCoordinator {
         presenter.show(
             size: model.largestSize,
             onKeyDown: { Self.handle($0, model: model, run: run) },
-            content: QuickSearchView(model: model, run: run)
+            content: { _ in QuickSearchView(model: model, run: run) }
         )
     }
 

@@ -1,19 +1,37 @@
 import Foundation
 
-/// A line of the file with the notes.
+/// A note of the user: a Markdown file.
 public struct QuickNote: Equatable, Identifiable, Sendable {
-    let line: Int
+    /// The name of its file.
+    public let name: String
     public let text: String
-    /// The line as it is in the file, to put it back.
-    let source: Data
+    public let date: Date
 
-    public init(line: Int, text: String, source: Data) {
-        self.line = line
+    public init(name: String, text: String, date: Date) {
+        self.name = name
         self.text = text
-        self.source = source
+        self.date = date
     }
 
-    public var id: String { "\(line)-\(text)" }
+    public var id: String { name }
+
+    /// The first line, as it reads without the marks of Markdown.
+    public var title: String { lines.first ?? (name as NSString).deletingPathExtension }
+
+    /// The second line, when there is one.
+    public var detail: String? { lines.dropFirst().first }
+
+    private var lines: [String] {
+        Array(text.split(whereSeparator: \.isNewline).lazy.map(Self.plain).filter { !$0.isEmpty }.prefix(2))
+    }
+
+    private static func plain(_ line: Substring) -> String {
+        var line = String(line)
+        for mark in [#"^\s*(#{1,6}|>|[-*+]|\d+[.)])(\s+(\[[ xX]\])?|$)"#, #"\*\*|__|~~|`|(?<!\w)[*_]|[*_](?!\w)"#] {
+            line = line.replacingOccurrences(of: mark, with: "", options: .regularExpression)
+        }
+        return line.trimmingCharacters(in: .whitespaces)
+    }
 
     /// The plain one, and those that some keyboards and macOS write in its place.
     private static let quotationMarks: Set<Character> = ["\"", "“", "”", "„", "«", "»"]
@@ -24,92 +42,146 @@ public struct QuickNote: Equatable, Identifiable, Sendable {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let first = text.first, quotationMarks.contains(first),
               text.filter(quotationMarks.contains).count % 2 == 1 else { return nil }
-        return oneLine(String(text.dropFirst()))
-    }
-
-    static func oneLine(_ text: String) -> String {
-        text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        return text.dropFirst().split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
     }
 }
 
-/// The notes in a text file, one for each line that starts with "- ". The file belongs to the user, who can also
-/// write in it with other apps, so everything else in it stays as it is, byte for byte.
-public struct NoteFile: Sendable {
+/// The Markdown files in a folder. The folder belongs to the user, who can also change them with other apps.
+public struct NoteFolder: Sendable {
     public let url: URL
 
-    private static let mark = Data("- ".utf8)
-    private static let lineEnd = UInt8(ascii: "\n")
+    /// Enough for a folder of notes, and quick to read also in one with thousands of files.
+    private static let mostNotes = 500
+    private static let longestNote = 1_000_000
+    private static let fileExtension = "md"
 
     public init(url: URL) {
         self.url = url
     }
 
-    /// The last note comes first.
+    public func file(of note: QuickNote) -> URL {
+        url.appendingPathComponent(note.name)
+    }
+
+    /// The last changed comes first.
     public func notes() throws -> [QuickNote] {
-        try lines().enumerated().reversed().compactMap { Self.note(in: $0.element, line: $0.offset) }
-    }
-
-    public func add(_ text: String) throws {
-        let data = try read()
-        var addition = Self.mark + Data(QuickNote.oneLine(text).utf8) + [Self.lineEnd]
-        if let last = data?.last, last != Self.lineEnd { addition.insert(Self.lineEnd, at: 0) }
-        guard data != nil else {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try addition.write(to: url, options: .withoutOverwriting)
-            return
-        }
-        let handle = try FileHandle(forWritingTo: url)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: addition)
-    }
-
-    /// False when the note is no longer in the file.
-    public func remove(_ note: QuickNote) throws -> Bool {
-        var lines = try lines()
-        // The file may have changed since the note was read.
-        let isSame = { (line: Data) in Self.note(in: line, line: 0)?.text == note.text }
-        let isInPlace = lines.indices.contains(note.line) && isSame(lines[note.line])
-        guard let line = isInPlace ? note.line : lines.lastIndex(where: isSame) else { return false }
-        lines.remove(at: line)
-        try write(lines)
-        return true
-    }
-
-    /// Puts back a removed note where it was.
-    public func restore(_ note: QuickNote) throws {
-        var lines = try lines()
-        lines.insert(note.source, at: min(note.line, lines.count))
-        try write(lines)
-    }
-
-    /// Nil when there is no file yet.
-    private func read() throws -> Data? {
-        let data: Data
+        let files: [URL]
         do {
-            data = try Data(contentsOf: url)
+            files = try FileManager.default.contentsOfDirectory(
+                at: url, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles
+            )
         } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
+        var dated: [(name: String, date: Date)] = files
+            .filter { $0.pathExtension.lowercased() == Self.fileExtension }
+            .map { (name: $0.lastPathComponent, date: Self.date(of: $0)) }
+        dated.sort { first, second in
+            first.date != second.date
+                ? first.date > second.date
+                : first.name.localizedStandardCompare(second.name) == .orderedDescending
+        }
+        return dated
+            .prefix(Self.mostNotes)
+            .compactMap { note(named: $0.name) }
+    }
+
+    /// Nil when there is no such note, or it is not text.
+    public func note(named name: String) -> QuickNote? {
+        let file = url.appendingPathComponent(name)
+        let values = try? file.resolvingSymlinksInPath().resourceValues(
+            forKeys: [.isRegularFileKey, .fileSizeKey, .ubiquitousItemDownloadingStatusKey]
+        )
+        guard let values, values.isRegularFile == true, values.fileSize ?? 0 <= Self.longestNote else { return nil }
+        guard values.ubiquitousItemDownloadingStatus != .notDownloaded else {
+            // Waiting for iCloud would stop the app: the note will be there the next time.
+            try? FileManager.default.startDownloadingUbiquitousItem(at: file)
             return nil
         }
-        // Writing in a file with another encoding would spoil it.
-        guard !data.contains(0), String(data: data, encoding: .utf8) != nil else {
-            throw CocoaError(.fileReadInapplicableStringEncoding, userInfo: [NSURLErrorKey: url])
+        guard let data = try? Data(contentsOf: file), !data.contains(0), let text = String(data: data, encoding: .utf8) else { return nil }
+        return QuickNote(name: name, text: text, date: Self.date(of: file))
+    }
+
+    @discardableResult
+    public func add(_ text: String) throws -> QuickNote {
+        let text = text + "\n"
+        let title = QuickNote(name: "", text: text, date: Date()).title
+        return try create(freeName(like: Self.fileName(for: title)), text: text)
+    }
+
+    /// If another app changed the note after it was read, that version is kept beside the new one.
+    public func save(_ text: String, as note: QuickNote) throws -> QuickNote {
+        if let current = self.note(named: note.name)?.text, current != note.text, current != text {
+            try create(freeName(like: note.name), text: current)
         }
-        return data
-    }
-
-    private func lines() throws -> [Data] {
-        try (read() ?? Data()).split(separator: Self.lineEnd, omittingEmptySubsequences: false).map { Data($0) }
-    }
-
-    private func write(_ lines: [Data]) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         // Writing over a link would replace it with a file.
-        try Data(lines.joined(separator: [Self.lineEnd])).write(to: url.resolvingSymlinksInPath(), options: .atomic)
+        try Data(text.utf8).write(to: file(of: note).resolvingSymlinksInPath(), options: .atomic)
+        return QuickNote(name: note.name, text: text, date: Self.date(of: file(of: note)))
     }
 
-    private static func note(in source: Data, line: Int) -> QuickNote? {
-        guard source.starts(with: mark) else { return nil }
-        let text = String(decoding: source.dropFirst(mark.count), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : QuickNote(line: line, text: text, source: source)
+    /// Puts back a removed note, with its date and, when it is still free, its name.
+    public func restore(_ note: QuickNote) throws {
+        let back = try create(freeName(like: note.name), text: note.text)
+        try FileManager.default.setAttributes([.modificationDate: note.date], ofItemAtPath: file(of: back).path)
+    }
+
+    @discardableResult
+    private func create(_ name: String, text: String) throws -> QuickNote {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let file = url.appendingPathComponent(name)
+        try Data(text.utf8).write(to: file, options: .withoutOverwriting)
+        return QuickNote(name: name, text: text, date: Self.date(of: file))
+    }
+
+    private func freeName(like name: String) -> String {
+        let base = (name as NSString).deletingPathExtension
+        var candidate = "\(base).\(Self.fileExtension)"
+        var number = 2
+        while FileManager.default.fileExists(atPath: url.appendingPathComponent(candidate).path) {
+            candidate = "\(base) \(number).\(Self.fileExtension)"
+            number += 1
+        }
+        return candidate
+    }
+
+    /// The title, without what a file name cannot have and what would hide the file.
+    private static func fileName(for title: String) -> String {
+        var name = title
+            .components(separatedBy: CharacterSet(charactersIn: "/:\\").union(.controlCharacters)).joined(separator: "-")
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".- "))
+        // The disk counts bytes, not characters.
+        while name.count > 60 || name.utf8.count > 200 { name.removeLast() }
+        return name.isEmpty ? tr("Appunti") : name.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func date(of file: URL) -> Date {
+        (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date) ?? .distantPast
+    }
+}
+
+extension NoteFolder {
+    /// Version 0.7.0 kept every note in one text file, as a line that starts with "- ". Makes a file for each of
+    /// them, all or none, and does not touch the old one.
+    public func takeNotes(from oldFile: URL) throws {
+        let date = Self.date(of: oldFile)
+        let texts = try String(contentsOf: oldFile, encoding: .utf8)
+            .split(whereSeparator: \.isNewline)
+            .filter { $0.hasPrefix("- ") }
+            .map { $0.dropFirst(2).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        var created: [URL] = []
+        do {
+            for (index, text) in texts.enumerated() {
+                let file = file(of: try add(text))
+                created.append(file)
+                // The last line was the last note.
+                let age = Double(texts.count - 1 - index)
+                try FileManager.default.setAttributes([.modificationDate: date.addingTimeInterval(-age)], ofItemAtPath: file.path)
+            }
+        } catch {
+            created.forEach { try? FileManager.default.removeItem(at: $0) }
+            throw error
+        }
     }
 }

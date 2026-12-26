@@ -51,7 +51,7 @@ Each shortcut has a hotkey and one of these actions:
 | **Open file/folder** | Opens a file or a folder on your Mac |
 | [**Open several things**](#open-several-things) | Opens apps, websites, files, and folders together |
 | **Open browser** | Opens your default browser |
-| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, starts timers, saves notes, and searches the web |
+| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, starts timers, saves notes and reminders, and searches the web |
 | [**Convert files**](#convert-files) | Changes the format of the files selected in the Finder, makes images smaller, and joins them in a PDF |
 | [**Terminal command**](#terminal-command) | Opens a small capsule to run commands |
 
@@ -105,7 +105,23 @@ Decimals follow the format of your Mac, such as `2,5` or `2.5`.
 
 **Timers.** Type `timer 10 min pasta` and press `Return` to start one: the name is optional, and `timer 10`, `timer 1h30`, and `timer 5:30` work too. Type `timer` alone to see all of them counting down, each with a ring that empties, and remove one with its ✕ or with `⌘⌫`. The time left of the next one is also in the menu bar. When a timer ends it rings for a minute, and a capsule at the top of the screen lets you stop it or start it again. You choose the sound in Settings: one of those of macOS, one you added to `~/Library/Sounds`, or none.
 
-**Notes.** Start with `"` and write what to remember, such as `"buy milk`, then press `Return` to save it. Type `"` alone to see the last ones: `Return` copies the chosen note, and its ✕ or `⌘⌫` removes it, with a row to put it back. If you close the quotation marks, as in `"exact words"`, it is still a web search. The notes are lines of one text file, which you can open from the same list and also change with other apps. In Settings you can choose the file, for example one in a folder that syncs with your phone. The app changes only the lines that start with `- `.
+**Notes.** Start with `"` and write what to remember, such as `"buy milk`, then press `Return` to save it. Type `"` alone to see the last ones, or `"` and a few words to find an older one:
+
+| Press | To |
+| --- | --- |
+| `Return` or click | Open the note: the capsule grows, and you write in it |
+| `⌘Return` or `⌘` and click | Copy it |
+| `⌘⌫` or ✕ | Move it to the Trash, with a row to put it back |
+
+<img src="docs/images/note.webp" width="830" alt="The search capsule grown to show the note Trip to Lisbon, with a title, a list of things to do, and a quote, and the capsule of a reminder that says call Anna">
+
+You write in Markdown and see how it looks: `# ` becomes a title, `- ` a list, `- [ ] ` a box to tick with a click, `**bold**` bold text. The marks around a few words come back while the cursor is there, so you can change them. `Return` goes on with a list, `Tab` moves an item inside the one above, and `⌘` with a click opens a link.
+
+There is nothing to save: it happens by itself. An open note stays over the other apps while you look at them, and `Esc` brings back the list as it was.
+
+Each note is a Markdown file (`.md`), which you can also open with other apps. In Settings you can choose the folder, for example one that syncs with your phone or that you use with another notes app. If you close the quotation marks, as in `"exact words"`, it is still a web search.
+
+**Reminders.** Write when in a note, such as `"call Anna at 6 pm`, `"dentist on Monday at 10`, `"visit January 5 at 9 am`, or `"cake in 20 minutes`, and press `Return`: the note is saved, and at that time the app rings and shows it at the top of the screen, where you can stop it or ask for 10 more minutes. The row says the day and the hour it understood; the one below saves the note alone. You can write it in English, Italian, or Spanish, whatever the language of the app. The notes that are about to ring come first in the list, and an open note shows its reminder, with a ✕ to remove it.
 
 **Files and folders.** Turn them on in Settings, then start with `!` to look only for files: `!report july` finds `Report_2026_July.pdf`. The search covers your whole home folder, and any part of the name is enough. Add the name of a folder to narrow it down, such as `!readme website`. The capsule shows up to eight files, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
 
@@ -147,7 +163,7 @@ Press `⌘,` to open them. They have four pages:
 | --- | --- |
 | **General** | The Dock icon, opening at login, the hotkey that hides an app, the language, and your shortcuts in a JSON file, to export or import without replacing the ones you have |
 | **Appearance** | The colors (all dark at first, colorful icons only, or colorful windows), the animations, one size for the search, Terminal, and conversion, from 80% to 200%, and whether the conversion menu stays open |
-| **Search** | The quick search hotkey, the search engine, what the search finds, the sound of the timers, the file with the notes, and the keywords |
+| **Search** | The quick search hotkey, the search engine, what the search finds, the sound of the timers and reminders, the folder of the notes, and the keywords |
 | **Updates** | How often to look for a new version, and the button to install it |
 
 ### Colors and animations
@@ -167,19 +183,21 @@ The app looks for a new version every day, week, or month, or only when you ask,
 - Hotkeys work while the app is open, even with all its windows closed.
 - After an update, macOS can ask again for the permissions to read the selection in the Finder and to see your folders.
 - If a shortcut and the quick search have the same hotkey, the shortcut wins.
-- Timers ring while the app is open and the Mac is awake. One that ends in the meantime rings as soon as you open the app or wake the Mac.
+- Timers and reminders ring while the app is open and the Mac is awake. One that ends in the meantime rings as soon as you open the app or wake the Mac.
 - macOS 27 also uses `⌘⇧Space`, to ask Siri about what is on the screen. If Siri opens instead of the quick search, choose another hotkey for it in Settings.
 - Versions up to 0.3.1 cannot read your shortcuts while one of them opens several things. Delete it before you go back to an older version.
 - Exported files contain the full paths of your apps and files, so check them before you share them.
 - Each Terminal command runs in its own shell with your user's permissions, so variables and aliases do not carry over. Interactive programs such as `sudo`, `vim`, or `python3` are not supported.
+- If another app changes a note while you are writing in it, both versions are kept.
+- The notes of version 0.7.0, which were lines of a text file, become Markdown files the first time you look at them. The old file stays, as `notes-old.txt`.
 - The file search leaves out hidden files, the Library, and folders made by tools, such as `node_modules`.
 - ZIP, 7z, TAR, and RAR archives cannot be converted.
 
 ## Privacy
 
 - There are no accounts and no analytics. Your shortcuts are one file on your Mac: `~/Library/Application Support/ShortcutLauncherV2/shortcuts.json`.
-- Timers are saved on your Mac until they ring or you remove them.
-- Notes are saved in one text file, on your Mac or where you choose. The app reads it only when you write about notes.
+- Timers and reminders are saved on your Mac until they ring or you remove them.
+- Notes are Markdown files, on your Mac or in the folder you choose. The app reads them only when you write about notes.
 - Searches, calculations, the lists of apps and files, and Terminal commands are not saved. The names of your files are read only if you turn them on, and stay in memory while the app is open.
 - To look for updates, the app asks GitHub for the latest version. It sends nothing about you or your shortcuts, and you can turn the automatic check off.
 - A web search goes to the engine or the website you chose, through your browser, only when you open that result.

@@ -151,7 +151,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             shortcuts: model.shortcuts,
             searchHotKey: model.quickSearchIsActive ? model.quickSearchHotKey : nil,
             newVersion: model.updater.release?.version.description,
-            timerCount: model.timers.timers.count,
+            timerCount: model.timers.timers.countdowns.count,
             target: self,
             searchAction: #selector(openQuickSearch(_:)),
             runAction: #selector(launchShortcut(_:)),
@@ -163,7 +163,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     /// The time left of the first timer to ring, beside the icon.
     private func showTimeLeft() {
         guard let button = statusItem?.button else { return }
-        let next = model.timers.timers.first
+        let next = model.timers.timers.countdowns.first
         statusItem?.length = next == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
         button.imagePosition = next == nil ? .imageOnly : .imageLeading
         button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
@@ -248,6 +248,10 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         return true
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        model.webSearch.saveNote()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
@@ -316,10 +320,10 @@ final class ShortcutAppModel: ObservableObject {
         let supportURL = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ShortcutLauncherV2", isDirectory: true)
-        let notes = NoteBook(standardFile: supportURL.appendingPathComponent("notes.txt"))
+        let notes = NoteBook(support: supportURL)
         self.notes = notes
         webSearch = WebSearchCoordinator(timers: timers, notes: notes, catalog: applicationCatalog)
-        let timerAlert = TimerAlertCoordinator { timers.start(duration: $0.duration, name: $0.name) }
+        let timerAlert = TimerAlertCoordinator(startAgain: timers.again)
         self.timerAlert = timerAlert
         timers.onRing = timerAlert.show
         let updateNotifications = UpdateNotifications()
@@ -378,10 +382,10 @@ final class ShortcutAppModel: ObservableObject {
         }
     }
 
-    func chooseNotesFile() {
+    func chooseNotesFolder() {
         let panel = NSOpenPanel()
-        panel.message = tr("Scegli un file di testo, o la cartella dove crearlo")
-        panel.allowedContentTypes = [.plainText]
+        panel.message = tr("Scegli la cartella dove tenere gli appunti")
+        panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -389,7 +393,7 @@ final class ShortcutAppModel: ObservableObject {
             try notes.choose(url)
             settingsError = nil
         } catch {
-            settingsError = SettingsError(title: tr("Impossibile usare questo file per gli appunti"), message: error.localizedDescription)
+            settingsError = SettingsError(title: tr("Impossibile usare questa cartella per gli appunti"), message: error.localizedDescription)
         }
     }
 

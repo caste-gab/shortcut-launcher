@@ -346,7 +346,7 @@ struct ShortcutSettingsView: View {
                 Toggle(isOn: $searchTakesNotes) {
                     CapsuleLabel(
                         title: tr("Appunti nella ricerca magica"),
-                        detail: tr("Nella capsula scrivi \" e l’appunto, per esempio \"comprare il latte. Solo \" mostra gli ultimi."),
+                        detail: tr("Nella capsula scrivi \" e l’appunto, per esempio \"comprare il latte. Con un’ora, come alle 18, te lo ricorda. Solo \" mostra gli ultimi: Invio apre, ⌘Invio copia."),
                         detailLines: nil
                     )
                 }
@@ -354,14 +354,14 @@ struct ShortcutSettingsView: View {
 
                 HStack(spacing: 10) {
                     CapsuleLabel(
-                        title: tr("File degli appunti"),
+                        title: tr("Cartella degli appunti"),
                         detail: (notes.url.path as NSString).abbreviatingWithTildeInPath,
                         detailLines: nil
                     )
-                    Button(tr("Scegli…"), action: model.chooseNotesFile)
+                    Button(tr("Scegli…"), action: model.chooseNotesFolder)
                         .buttonStyle(CapsuleButtonStyle())
                 }
-                .modifier(SettingCapsule(systemImage: "doc.text.fill", color: .sun))
+                .modifier(SettingCapsule(systemImage: "folder.fill", color: .sun))
             }
 
             section(tr("Parole chiave")) {
