@@ -265,7 +265,7 @@ struct ShortcutSettingsView: View {
     private var filesDetail: String {
         searchFindsFiles && model.fileAccessIsRefused
             ? tr("Alcune cartelle sono nascoste: permettile in Impostazioni di Sistema → Privacy e sicurezza → File e cartelle.")
-            : tr("Li trova per nome. macOS ti chiede il permesso di vedere Documenti, Scrivania e Download.")
+            : tr("Nella capsula scrivi ! e il nome, per esempio !fattura. macOS ti chiede il permesso di vedere le tue cartelle.")
     }
 
     private var loginDetail: String {

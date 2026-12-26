@@ -89,7 +89,7 @@ let untranslated: Set<String> = [
     // The updates: names in the property list of an app, the request to GitHub, and the command that reopens the app.
     "CFBundleShortVersionString", "LSMinimumSystemVersion", "ShortcutLauncher", "User-Agent",
     "while /bin/kill -0 ", " 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open ",
-    "Library", "Library/", "Shortcut Launcher", "ShortcutLauncherV2", "Mobile Documents/com~apple~CloudDocs", "CloudStorage", "OK", "English", "Italiano", "Español",
+    "Library", "Library/Mobile Documents/com~apple~CloudDocs", "iCloud Drive", "Pods", "DerivedData", "Shortcut Launcher", "ShortcutLauncherV2", "OK", "English", "Italiano", "Español",
     "Google", "DuckDuckGo", "Bing", "Ecosia", "Brave Search", "Qwant",
     "Cerca online", "Cerca app e web", "Search apps and web", "Buscar apps y web", "AppleLanguages", "APPL", "Contents/Resources", "InfoPlist.loctable",
     "CFBundleDisplayName", "CFBundleName", "CFBundlePackageType",

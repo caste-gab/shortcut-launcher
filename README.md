@@ -23,9 +23,17 @@
 
 You need macOS 14 or later and a Mac with Apple silicon (M1 or later).
 
-1. Download the zip file from the [latest release](https://github.com/caste-gab/shortcut-launcher/releases/latest), open it, and move **Shortcut Launcher** to your Applications folder.
-2. Open the app. It is not signed with an Apple developer account, so macOS blocks it the first time. Close the message.
-3. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+1. Download the zip file from the [latest release](https://github.com/caste-gab/shortcut-launcher/releases/latest) and open it.
+2. Move **Shortcut Launcher** to your Applications folder and open it.
+3. macOS says it cannot check the app. This is expected: close the message without moving the app to the Trash.
+4. Go to **System Settings → Privacy & Security**, scroll down to the message about Shortcut Launcher, and choose **Open Anyway**.
+5. Confirm. From then on the app opens normally.
+
+### Why does macOS block it?
+
+Apple checks only the apps of developers who pay for a yearly membership. Shortcut Launcher is a free, open source project and does not pay for it, so macOS cannot tell who made the app and warns you. The warning does not mean that something harmful was found.
+
+You do not have to take it on trust: all the code is in this repository, and you can [build the app yourself](#build-it-yourself).
 
 The app is in English, Italian, and Spanish, and follows the language of your Mac.
 
@@ -39,7 +47,7 @@ Each shortcut has a hotkey and one of these actions:
 | **Open a website** | Opens an address in your default browser |
 | **Open file/folder** | Opens a file or a folder on your Mac |
 | **Open browser** | Opens your default browser |
-| [**Magic search**](#magic-search) | Finds apps and files, calculates, and searches the web |
+| [**Magic search**](#magic-search) | Finds apps, calculates, searches the web, and finds files with `!` |
 | [**Convert files**](#convert-files) | Changes the format of the files selected in the Finder |
 | [**Terminal command**](#terminal-command) | Opens a small capsule to run commands |
 
@@ -65,6 +73,8 @@ Type a few letters to see up to five matching apps, followed by a web search. Ap
 
 The web search uses Google, DuckDuckGo, Bing, Ecosia, Brave Search, or Qwant. You choose which in Settings.
 
+Hold `⌘` while you press `Return` or click to show an app or a file in the Finder instead of opening it.
+
 **Calculations.** Type a calculation to see its result, and press `Return` to copy it.
 
 | Type | To get |
@@ -77,7 +87,7 @@ The web search uses Google, DuckDuckGo, Bing, Ecosia, Brave Search, or Qwant. Yo
 
 Decimals follow the format of your Mac, such as `2,5` or `2.5`.
 
-**Files and folders.** Turn them on in Settings to find documents by name: `report july` finds `Report_2026_July.pdf`. The capsule shows up to four, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
+**Files and folders.** Turn them on in Settings, then start with `!` to look only for files: `!report july` finds `Report_2026_July.pdf`. The search covers your whole home folder, and any part of the name is enough. Add the name of a folder to narrow it down, such as `!readme website`. The capsule shows up to eight files, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
 
 ### Convert files
 
@@ -117,12 +127,13 @@ The app looks for a new version every day, week, or month, or only when you ask,
 - If a shortcut and the quick search have the same hotkey, the shortcut wins.
 - Exported files contain the full paths of your apps and files, so check them before you share them.
 - Each Terminal command runs in its own shell with your user's permissions, so variables and aliases do not carry over. Interactive programs such as `sudo`, `vim`, or `python3` are not supported.
+- The file search leaves out hidden files, the Library, and folders made by tools, such as `node_modules`.
 - ZIP, 7z, TAR, and RAR archives cannot be converted.
 
 ## Privacy
 
 - There are no accounts and no analytics. Your shortcuts are one file on your Mac: `~/Library/Application Support/ShortcutLauncherV2/shortcuts.json`.
-- Searches, calculations, the lists of apps and files, and Terminal commands are not saved. Files are found with the index macOS already has, and only if you turn them on.
+- Searches, calculations, the lists of apps and files, and Terminal commands are not saved. The names of your files are read only if you turn them on, and stay in memory while the app is open.
 - To look for updates, the app asks GitHub for the latest version. It sends nothing about you or your shortcuts, and you can turn the automatic check off.
 - A web search goes to the engine you chose, through your browser, only when you open that result.
 - The first conversion asks for permission to read the selection in the Finder.
@@ -168,3 +179,7 @@ swift run LocalizationChecks
 The texts in the code are in Italian and are also the keys of the `Localizable.strings` files. Every text the user can read goes through the `tr()` function. `LocalizationChecks` fails when a translation is missing or leaves out a value, such as a file name.
 
 </details>
+
+## License
+
+Shortcut Launcher is open source under the [MIT License](LICENSE).

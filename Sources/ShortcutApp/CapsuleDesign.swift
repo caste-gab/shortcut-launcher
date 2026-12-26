@@ -283,6 +283,7 @@ final class FloatingCapsuleHostingView<Content: View>: NSHostingView<Content> {
 final class FloatingCapsulePanel: NSPanel {
     /// Returns true when it used the key, which then does not reach the capsule.
     var onKeyDown: ((NSEvent) -> Bool)?
+    var onModifiersChange: ((NSEvent.ModifierFlags) -> Void)?
     var onBecomeKey: (() -> Void)?
     var onResignKey: (() -> Void)?
 
@@ -321,6 +322,7 @@ final class FloatingCapsulePanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         let isComposingText = (firstResponder as? NSTextView)?.hasMarkedText() == true
         if event.type == .keyDown, !isComposingText, onKeyDown?(event) == true { return }
+        if event.type == .flagsChanged { onModifiersChange?(event.modifierFlags) }
         super.sendEvent(event)
     }
 }

@@ -26,6 +26,24 @@ func press(_ keyCode: UInt16, _ characters: String, in panel: NSPanel) {
     settle(0.1)
 }
 
+/// Where the black capsule is on the screen, without its shadow and the empty part of its window.
+@MainActor
+func capsuleFrame(in panel: NSPanel) -> CGRect {
+    let view = panel.contentView!
+    let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+    view.cacheDisplay(in: view.bounds, to: image)
+    let scale = CGFloat(image.pixelsWide) / view.bounds.width
+    func isCapsule(_ x: Int, _ y: Int) -> Bool { (image.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.6 }
+    let (middle, line) = (image.pixelsWide / 2, Int((TerminalCapsuleMetrics.shadowMargin + CapsuleStyle.height / 2) * scale))
+    let columns = (0..<image.pixelsWide).filter { isCapsule($0, line) }
+    let rows = (0..<image.pixelsHigh).filter { isCapsule(middle, $0) }
+    let size = CGSize(width: CGFloat(columns.last! - columns.first! + 1) / scale, height: CGFloat(rows.last! - rows.first! + 1) / scale)
+    return CGRect(
+        x: panel.frame.minX + CGFloat(columns.first!) / scale, y: panel.frame.maxY - CGFloat(rows.last! + 1) / scale,
+        width: size.width, height: size.height
+    )
+}
+
 func checkEngines() {
     let hosts = SearchEngine.allCases.compactMap { $0.url(for: "prova")?.host }
     check(
@@ -139,51 +157,103 @@ func checkPreference() {
     check(SearchEngine.value(from: defaults) == .google, "an unknown engine returns to the default")
 }
 
-func file(_ path: String, used: TimeInterval = 0, isFolder: Bool = false) -> FoundFile {
-    FoundFile(url: URL(fileURLWithPath: path), isFolder: isFolder, lastUsed: Date(timeIntervalSince1970: used))
+func addFile(_ path: String, in home: URL, daysAgo: Double = 0) throws {
+    let files = FileManager.default
+    let url = home.appendingPathComponent(path)
+    try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: url)
+    try files.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -daysAgo * 86_400)], ofItemAtPath: url.path)
 }
 
-func checkFiles() async {
-    let files = [
-        file("/Disk/Documents/Vecchia fattura.pdf", used: 9),
-        file("/Disk/Documents/Fattura_2026_luglio.pdf", used: 1),
-        file("/Disk/Documents/Fatture", used: 5, isFolder: true),
-        file("/Disk/Projects/.git/fattura", used: 99),
-        file("/Disk/Projects/web/node_modules/fattura.js", used: 99),
-        file("/Disk/Pictures/Photos Library.photoslibrary/originals/fattura.jpg", used: 99),
-        file("/Disk/Documents/Manifattura.pdf", used: 99)
-    ]
-    func names(_ query: String) -> [String] { matchingFiles(files, query: query).map(\.name) }
+/// A home folder with the shapes found on a real Mac.
+func makeHome() throws -> URL {
+    let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+        .appendingPathComponent("FileChecks-\(UUID().uuidString)")
+    func add(_ path: String, daysAgo: Double = 0) throws { try addFile(path, in: home, daysAgo: daysAgo) }
+    try add("appunti.txt", daysAgo: 3)
+    try add("Documents/Casa/Fattura_2026_luglio.pdf", daysAgo: 9)
+    try add("Documents/Casa/Vecchia fattura.pdf", daysAgo: 1)
+    try add("Documents/Casa/Fattura agosto.pdf", daysAgo: 2)
+    try add("Documents/Lavoro/Manifattura.numbers", daysAgo: 0)
+    try add("Documents/Lavoro/Perche\u{0301} no.txt")
+    try add("Documents/code/sito/README.md", daysAgo: 1)
+    try add("Documents/code/app/README.md", daysAgo: 5)
+    try add("Documents/code/sito/node_modules/pacco/README.md")
+    try add("Documents/code/sito/.git/fattura")
+    try add("Pictures/Libreria.photoslibrary/originals/fattura.jpg")
+    try add("Library/Application Support/fattura.db")
+    try add("Library/Mobile Documents/com~apple~CloudDocs/Fattura nuvola.pdf", daysAgo: 30)
+    return home
+}
+
+func checkFiles() async throws {
+    check(FileSearch.query(in: "!fattura") == "fattura" && FileSearch.query(in: " ! fattura luglio ") == "fattura luglio", "an exclamation mark at the start asks for files")
+    check(FileSearch.query(in: "!") == "" && FileSearch.query(in: "ciao!") == nil && FileSearch.query(in: "5!") == nil, "only at the start: 5! is still a calculation")
+
+    let home = try makeHome()
+    defer { try? FileManager.default.removeItem(at: home) }
+    let index = FileIndex(home: home)
+    let early = await index.find("fattura")
+    check(early.isEmpty, "nothing is read before it is needed")
+    await index.refresh {}
+    func names(_ query: String) async -> [String] { await index.find(query).map(\.name) }
+    var found = await names("fattura")
     check(
-        names("fattur") == ["Fatture", "Fattura_2026_luglio.pdf", "Vecchia fattura.pdf"],
-        "files whose name starts with the search come first, then the last used, without the inner parts of projects and libraries"
+        found == ["Fattura agosto.pdf", "Fattura_2026_luglio.pdf", "Fattura nuvola.pdf", "Vecchia fattura.pdf", "Manifattura.numbers"],
+        "names that start with the search come first, then a word, then the middle of a word; the newest wins \(found)"
     )
+    found = await names("fa")
+    check(found.first == "Fattura agosto.pdf" && found.contains("Manifattura.numbers"), "two letters are enough")
+    found = await names("LÙGLIO fatt")
+    check(found == ["Fattura_2026_luglio.pdf"], "the words can be in any order, without accents or capitals")
+    found = await names("perché")
+    check(found == ["Perche\u{0301} no.txt"], "accents written in another way are the same")
+    found = await names("appunti")
+    check(found == ["appunti.txt"], "files directly in the home folder are found")
+    found = await names("casa")
+    check(found == ["Casa"], "folders are found too")
+    let readme = await index.find("readme")
+    check(readme.count == 2 && readme[0].folder == "Documents › code › sito", "generated and hidden folders are skipped, and each file says where it is")
+    try addFile("MyReport2026.txt", in: home)
+    try addFile("x-report.txt", in: home)
+    try addFile("unreported.txt", in: home)
+    for number in 1...9 { try addFile("Documents/copie/\(number)/reportage.txt", in: home) }
+    try addFile("report.txt", in: home, daysAgo: 400)
+    await index.refresh {}
+    found = await names("report")
     check(
-        names("fattura luglio") == ["Fattura_2026_luglio.pdf"] && names("LÙGLIO fatt") == ["Fattura_2026_luglio.pdf"],
-        "every word of the search must start a word of the name, in any order"
+        found.prefix(2) == ["report.txt", "reportage.txt"] && Set(found[2...3]) == ["MyReport2026.txt", "x-report.txt"]
+            && found[4] == "unreported.txt" && found.dropFirst(5).allSatisfy { $0 == "reportage.txt" } && found.count == 13,
+        "the copies of a file come after the files with another name \(found)"
     )
-    check(names("f").isEmpty && names(" ").isEmpty, "a single letter finds no files")
-    check(
-        FileSearch.condition(for: #"a"b\c* d"#) == #"(kMDItemFSName == "a\"b\\c\**"cdw) && (kMDItemFSName == "d*"cdw)"#,
-        "quotes, stars, and slashes are only text for Spotlight"
-    )
-    let project = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    let narrowed = await index.find("readme app")
+    check(narrowed.map(\.folder) == ["Documents › code › app"], "a word can name the folder of the file")
+    found = await names("pdf")
+    check(found.count == 4, "the kind of file is part of the name")
+    found = await names("sito")
+    check(found == ["sito"], "the name of a folder alone does not list all it contains")
+    found = await names("") + names("zzz")
+    check(found.isEmpty, "an empty search and an unknown name find nothing")
+    let library = await index.find("fattura.db")
+    check(library.isEmpty, "the files of the apps in the Library are left out")
+
+    try Data().write(to: home.appendingPathComponent("Documents/Nuovo.txt"))
+    try FileManager.default.removeItem(at: home.appendingPathComponent("appunti.txt"))
+    await index.refresh {}
+    found = await names("nuovo") + names("appunti")
+    check(found == ["Nuovo.txt"], "reading again sees new files and forgets the deleted ones")
+
+    let real = FileIndex(home: FileManager.default.homeDirectoryForCurrentUser)
     let start = Date()
-    let found = await FileSearch.find("web search checks", in: [project])
-    check(found.map(\.name) == ["WebSearchChecks"] && found[0].isFolder, "Spotlight finds a folder of this project, also by the words inside its name")
-    let readme = await FileSearch.find("readme", in: [project])
-    check(readme.contains { $0.url.path == project.path + "/README.md" && !$0.isFolder }, "Spotlight finds a file of this project")
-    check(Date().timeIntervalSince(start) < 3, "finding files is quick")
-    let places = FileSearch.places(home: FileManager.default.homeDirectoryForCurrentUser)
-    check(
-        places.contains { $0.lastPathComponent == "Documents" } && !places.contains { $0.lastPathComponent == "Library" }
-            && !places.contains { $0.lastPathComponent.hasPrefix(".") },
-        "the search looks in the folders of the user, not in those of the apps"
-    )
+    await real.refresh {}
+    let project = FileManager.default.currentDirectoryPath
+    let own = await real.find("websearchchecks")
+    check(own.contains { $0.url.path == project + "/Tests/WebSearchChecks" }, "a file of this project is found from the home folder")
+    check(Date().timeIntervalSince(start) < 5, "reading the home folder is quick")
 }
 
 @MainActor
-func checkOptions() async {
+func checkOptions() async throws {
     let suite = "SearchOptions-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -192,43 +262,128 @@ func checkOptions() async {
     defaults.set(true, forKey: SearchOptions.filesKey)
     check(SearchOptions.value(from: defaults) == SearchOptions(calculates: false, findsFiles: true), "both choices are remembered")
 
+    let home = try makeHome()
+    defer { try? FileManager.default.removeItem(at: home) }
     let app = InstalledApplication(name: "Fatture Pro", url: URL(fileURLWithPath: "/Fatture Pro.app"))
-    func model(_ options: SearchOptions, files: @escaping FileSearch.Find = { _ in [] }) -> WebSearchModel {
-        WebSearchModel(engine: .google, applications: [app], options: options, findFiles: files)
+    func model(_ options: SearchOptions) -> WebSearchModel {
+        WebSearchModel(engine: .google, applications: [app], options: options, files: FileIndex(home: home))
     }
-    let calculator = model(SearchOptions(calculates: true, findsFiles: false))
+    /// Waits until the files have been read and shown.
+    func settled(_ model: WebSearchModel) async {
+        for _ in 1...60 where model.isLookingForFiles { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+    let calculator = model(SearchOptions(calculates: true, findsFiles: true))
     calculator.query = "12*8"
     guard case .calculation(let result) = calculator.results.first else { fatalError("FAIL: a calculation comes first") }
     check(result.value == 96 && calculator.selection == 0 && calculator.results.count == 2, "a calculation comes first, and the web search stays")
     calculator.query = "fatt"
-    check(calculator.results.map(\.id) == ["/Fatture Pro.app", "web"], "a word is not a calculation")
-    let plain = model(SearchOptions(calculates: false, findsFiles: false)) { _ in fatalError("FAIL: files are not searched when they are off") }
-    plain.query = "12*8"
-    try? await Task.sleep(for: .milliseconds(300))
-    check(plain.results.map(\.id) == ["web"], "with both off there are only apps and the web")
+    await settled(calculator)
+    check(calculator.results.map(\.id) == ["/Fatture Pro.app", "web"], "without the mark there are only apps and the web")
+    let plain = model(SearchOptions(calculates: false, findsFiles: false))
+    plain.query = "!fattura"
+    check(plain.results.map(\.id) == ["web"] && !plain.isLookingForFiles, "with the files off the mark is ordinary text")
 
-    let many = (1...9).map { file("/Disk/Documents/Fattura \($0).pdf", used: Double($0)) }
-    let finder = model(SearchOptions(calculates: true, findsFiles: true)) { _ in many }
-    var sizes = 0
-    finder.onSizeChange = { sizes += 1 }
-    finder.query = "fattura"
-    check(finder.results.map(\.id) == ["web"], "typing never waits for the files")
-    try? await Task.sleep(for: .milliseconds(400))
+    let finder = model(SearchOptions(calculates: true, findsFiles: true))
+    finder.query = "!"
+    check(finder.results.isEmpty && finder.message == .writeName, "the mark alone explains what to write")
+    finder.query = "!fattura"
+    await settled(finder)
     check(
-        finder.results.count == 5 && finder.results.last?.id == "web" && finder.selection == 0 && sizes == 2,
-        "the files appear above the web search, and Return opens the best one"
+        finder.results.count == 5 && finder.selection == 0 && finder.results[0].url?.lastPathComponent == "Fattura agosto.pdf" && finder.message == nil,
+        "after the mark there are only files, and Return opens the best one"
     )
-    finder.query = "fattura 9"
-    check(finder.results.map(\.id) == ["/Disk/Documents/Fattura 9.pdf", "web"], "typing more keeps the files that still match")
-    finder.query = "fatt"
+    check(finder.size.height <= WebSearchModel.largestSize.height, "the capsule has room for the files")
     finder.moveSelection(by: 1)
     let chosen = finder.selected?.id
-    try? await Task.sleep(for: .milliseconds(400))
-    check(finder.selected?.id == chosen, "files found later do not move what the arrows chose")
-    check(WebSearchModel.tallestHeight >= finder.size.height, "the capsule has room for every result")
-    finder.query = ""
-    try? await Task.sleep(for: .milliseconds(300))
-    check(finder.results.isEmpty, "clearing the search removes the files")
+    await finder.readFilesAgain()
+    check(finder.selected?.id == chosen, "reading the files again does not move what the arrows chose")
+    for number in 1...30 { try addFile("Documents/Elenco \(number).txt", in: home) }
+    await finder.readFilesAgain()
+    finder.query = "!elenco"
+    await settled(finder)
+    check(
+        finder.results.count == 30 && finder.size.height == WebSearchModel.largestSize.height,
+        "every file can be reached by scrolling, in a capsule that stays small"
+    )
+    finder.query = "!fattura"
+    await settled(finder)
+    finder.query = "!fattura 2026"
+    check(finder.results.map { $0.url?.lastPathComponent } == ["Fattura_2026_luglio.pdf"], "typing more drops at once the files that no longer match")
+    finder.query = "!zzz"
+    await settled(finder)
+    check(finder.results.isEmpty && finder.message == .nothingFound, "it says when no file is found")
+    finder.query = "!fattura"
+    await settled(finder)
+    let height = finder.size.height
+    finder.query = "!fattura 2026"
+    check(finder.results.count == 1 && finder.size.height == height, "with files the height waits for the final results, so it changes once")
+    await settled(finder)
+    check(finder.size.height < height, "then it follows them")
+    finder.query = "fatt"
+    check(finder.results.map(\.id) == ["/Fatture Pro.app", "web"] && finder.message == nil, "without the mark the ordinary results return")
+}
+
+/// Holding ⌘ shows an app or a file in the Finder. The keys go through the app, like real ones.
+@MainActor
+func checkFinder() {
+    let area = NSScreen.main!.visibleFrame
+    let calculator = InstalledApplication(name: "Calculator", url: URL(fileURLWithPath: "/Calculator.app"))
+    var (opened, shown, copied): ([URL], [URL], [String]) = ([], [], [])
+    let coordinator = WebSearchCoordinator(
+        pointerLocation: { CGPoint(x: area.midX, y: area.midY) }, engine: { .google },
+        options: { SearchOptions(calculates: true, findsFiles: false) }, copy: { copied.append($0) },
+        showInFinder: { shown.append($0) }, catalog: ApplicationCatalog(applications: [calculator])
+    )
+    func search(_ text: String, flags: NSEvent.ModifierFlags) {
+        coordinator.toggle { opened.append($0) }
+        settle()
+        let panel = openPanels()[0]
+        (panel.firstResponder as? NSTextView)?.insertText(text, replacementRange: NSRange(location: 0, length: 0))
+        NSApplication.shared.sendEvent(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber,
+            context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+        )!)
+        settle(0.1)
+    }
+    search("calc", flags: .command)
+    check(shown == [calculator.url] && opened.isEmpty && openPanels().isEmpty, "⌘ and Return show an app in the Finder instead of opening it")
+    search("calc", flags: [])
+    check(shown.count == 1 && opened == [calculator.url], "Return alone still opens it")
+    search("12*8", flags: .command)
+    search("meteo", flags: .command)
+    check(
+        shown.count == 1 && copied == ["96"] && opened.last?.host == "www.google.com",
+        "a calculation and a web search have nothing to show in the Finder, so ⌘ changes nothing"
+    )
+
+    let model = WebSearchModel(engine: .google, applications: [calculator])
+    model.query = "calc"
+    check(!model.selectionShowsInFinder, "the capsule says App at first")
+    model.isCommandDown = true
+    check(model.selectionShowsInFinder, "holding ⌘ announces the Finder")
+    model.moveSelection(by: 1)
+    check(!model.selectionShowsInFinder, "but not for the web search")
+}
+
+/// Near the bottom of the screen there is no room below the pointer.
+@MainActor
+func checkPlace() {
+    let area = NSScreen.main!.visibleFrame
+    for (y, place) in [(area.minY + 5, "bottom"), (area.midY, "middle"), (area.maxY - 5, "top")] {
+        let coordinator = WebSearchCoordinator(
+            pointerLocation: { CGPoint(x: area.midX, y: y) }, engine: { .google },
+            options: { SearchOptions(calculates: true, findsFiles: true) }, catalog: ApplicationCatalog()
+        )
+        coordinator.toggle { _ in }
+        settle()
+        let panel = openPanels()[0]
+        let top = capsuleFrame(in: panel).maxY
+        (panel.firstResponder as? NSTextView)?.insertText("a", replacementRange: NSRange(location: 0, length: 0))
+        settle(0.4)
+        let lowest = panel.frame.minY + TerminalCapsuleMetrics.shadowMargin
+        check(capsuleFrame(in: panel).maxY == top && lowest >= area.minY, "with the pointer at the \(place), the field does not move and the results fit")
+        coordinator.close()
+    }
 }
 
 @MainActor
@@ -287,7 +442,7 @@ func checkCapsule() {
 
     toggle()
     guard let panel = openPanels().first else { fatalError("FAIL: the capsule opens") }
-    let visible = panel.frame.insetBy(dx: TerminalCapsuleMetrics.shadowMargin, dy: TerminalCapsuleMetrics.shadowMargin)
+    let visible = capsuleFrame(in: panel)
     check(
         abs(visible.midX - pointer.x) < 1 && visible.maxY < pointer.y && visible.height == CapsuleStyle.height,
         "a single-line capsule opens at the pointer"
@@ -307,13 +462,33 @@ func checkCapsule() {
 
     toggle()
     let growing = openPanels()[0]
-    let (top, lineHeight) = (growing.frame.maxY, growing.frame.height)
-    type("cal")
+    let closed = capsuleFrame(in: growing)
+    func write(_ text: String) -> CGRect {
+        let field = growing.firstResponder as? NSTextView
+        field?.selectAll(nil)
+        field?.insertText(text, replacementRange: field!.selectedRange())
+        settle(0.4)
+        return capsuleFrame(in: growing)
+    }
+    let (three, one, two, none) = (write("cal"), write("xyz"), write("12*8"), write(""))
+    let row = WebSearchModel.rowHeight
     check(
-        abs(growing.frame.height - lineHeight - 3 * WebSearchModel.rowHeight - WebSearchModel.listInset) < 1
-            && abs(growing.frame.maxY - top) < 1,
-        "typing opens the results below: the apps and the web search"
+        three.height == closed.height + 3 * row + WebSearchModel.listInset && one.height == three.height - 2 * row
+            && two.height == three.height - row && none.height == closed.height,
+        "the height follows the results"
     )
+    check(
+        [three, one, two, none].allSatisfy { $0.minX == closed.minX && $0.width == closed.width && $0.maxY == closed.maxY },
+        "the width and the place of the field never change"
+    )
+    let empty = CGPoint(x: closed.midX, y: closed.minY - 60)
+    check(
+        growing.frame.contains(empty)
+            && NSWindow.windowNumber(at: empty, belowWindowWithWindowNumber: 0) != growing.windowNumber
+            && NSWindow.windowNumber(at: CGPoint(x: closed.midX, y: closed.midY), belowWindowWithWindowNumber: 0) == growing.windowNumber,
+        "the empty part of the window leaves the clicks to what is under it"
+    )
+    type("cal")
     press(36, "\r", in: growing)
     check(searched.last == calculator.url.absoluteString, "Return opens the best app")
     toggle()
@@ -335,7 +510,7 @@ func checkCapsule() {
     model.query = "calc"
     check(model.selection == 0, "typing again selects the best result")
     model.query = "  "
-    check(model.results.isEmpty && model.size.height == CapsuleStyle.height, "an empty search shows only the field")
+    check(model.results.isEmpty, "an empty search has no results")
 
     searched = []
     toggle()
@@ -424,11 +599,15 @@ MainActor.assumeIsolated {
     checkPreference()
     checkCapsule()
     checkCopy()
+    checkFinder()
+    checkPlace()
     checkEngineMenu()
 }
 Task { @MainActor in
-    await checkFiles()
-    await checkOptions()
+    do {
+        try await checkFiles()
+        try await checkOptions()
+    } catch { fatalError("FAIL: \(error)") }
     exit(0)
 }
 RunLoop.main.run()

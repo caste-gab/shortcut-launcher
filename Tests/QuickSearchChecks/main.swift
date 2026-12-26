@@ -66,11 +66,11 @@ func checkModel() {
     model.moveSelection(by: 1)
     check(model.selected?.name == "Voce 0", "moving below the last result returns to the first")
     let tallest = model.size.height
-    check(tallest == model.tallestHeight, "a long list stops growing and scrolls")
+    check(tallest == QuickSearchModel(shortcuts: Array(all.prefix(6))).size.height, "a long list stops growing and scrolls")
     model.moveSelection(by: 3)
     model.query = "voce 7"
     check(model.selected?.name == "Voce 7", "typing selects the best result")
-    check(model.size.height < tallest, "the capsule shrinks with the results")
+    check(model.size.height < tallest && model.size.width == QuickSearchModel.width, "the height follows the results, the width does not")
     model.query = "niente"
     check(model.selected == nil && model.message == "Nessuna shortcut trovata", "no match is explained")
     model.moveSelection(by: 1)
@@ -78,6 +78,24 @@ func checkModel() {
     check(
         QuickSearchModel(shortcuts: []).message == "Non hai ancora creato shortcut",
         "an empty app is explained"
+    )
+}
+
+/// Where the black capsule is on the screen, without its shadow and the empty part of its window.
+@MainActor
+func capsuleFrame(in panel: NSPanel) -> CGRect {
+    let view = panel.contentView!
+    let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+    view.cacheDisplay(in: view.bounds, to: image)
+    let scale = CGFloat(image.pixelsWide) / view.bounds.width
+    func isCapsule(_ x: Int, _ y: Int) -> Bool { (image.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.6 }
+    let (middle, line) = (image.pixelsWide / 2, Int((TerminalCapsuleMetrics.shadowMargin + CapsuleStyle.height / 2) * scale))
+    let columns = (0..<image.pixelsWide).filter { isCapsule($0, line) }
+    let rows = (0..<image.pixelsHigh).filter { isCapsule(middle, $0) }
+    let size = CGSize(width: CGFloat(columns.last! - columns.first! + 1) / scale, height: CGFloat(rows.last! - rows.first! + 1) / scale)
+    return CGRect(
+        x: panel.frame.minX + CGFloat(columns.first!) / scale, y: panel.frame.maxY - CGFloat(rows.last! + 1) / scale,
+        width: size.width, height: size.height
     )
 }
 
@@ -126,7 +144,7 @@ func checkCoordinator() {
 
     toggle()
     guard let panel = openPanels().first else { fatalError("FAIL: the capsule opens") }
-    let visible = panel.frame.insetBy(dx: QuickSearchModel.shadowMargin, dy: QuickSearchModel.shadowMargin)
+    let visible = capsuleFrame(in: panel)
     check(
         abs(visible.midX - pointer.x) < 1 && visible.maxY < pointer.y && pointer.y - visible.maxY < 30,
         "the capsule opens at the pointer"
@@ -140,12 +158,15 @@ func checkCoordinator() {
 
     toggle()
     let second = openPanels()[0]
-    let top = second.frame.maxY
-    let height = second.frame.height
+    let before = capsuleFrame(in: second)
     second.fieldEditor(true, for: nil)?.window?.makeKey()
     (second.firstResponder as? NSTextView)?.insertText("bro", replacementRange: NSRange(location: 0, length: 0))
-    settle()
-    check(second.frame.height < height && abs(second.frame.maxY - top) < 1, "the capsule shrinks from below while typing")
+    settle(0.4)
+    let after = capsuleFrame(in: second)
+    check(
+        after.height < before.height && after.maxY == before.maxY && after.minX == before.minX && after.width == before.width,
+        "typing changes the height, never the width or the place of the field"
+    )
     press(76, "\u{3}", in: second)
     check(ran == ["Progetti", "Browser"], "typing and Enter run the match")
 

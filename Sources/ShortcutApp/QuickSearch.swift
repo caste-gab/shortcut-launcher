@@ -41,7 +41,6 @@ final class QuickSearchModel: ObservableObject {
     private static let visibleRows = 6
 
     let shortcuts: [ShortcutDefinition]
-    var onSizeChange: (() -> Void)?
     @Published private(set) var results: [ShortcutDefinition]
     @Published private(set) var selection = 0
     @Published var query = "" {
@@ -49,7 +48,6 @@ final class QuickSearchModel: ObservableObject {
             guard query != oldValue else { return }
             results = quickSearchResults(shortcuts, matching: query)
             selection = 0
-            onSizeChange?()
         }
     }
 
@@ -68,7 +66,7 @@ final class QuickSearchModel: ObservableObject {
     }
 
     var size: CGSize { CGSize(width: Self.width, height: height(rows: results.count)) }
-    var tallestHeight: CGFloat { height(rows: shortcuts.count) }
+    var largestSize: CGSize { CGSize(width: Self.width, height: height(rows: shortcuts.count)) }
 
     func moveSelection(by offset: Int) {
         guard !results.isEmpty else { return }
@@ -100,12 +98,8 @@ final class QuickSearchCoordinator {
             self?.close()
             onRun(id)
         }
-        model.onSizeChange = { [weak self, weak model] in
-            if let model { self?.presenter.resize(to: model.size) }
-        }
         presenter.show(
-            size: model.size,
-            tallest: model.tallestHeight,
+            size: model.largestSize,
             onKeyDown: { Self.handle($0, model: model, run: run) },
             content: QuickSearchView(model: model, run: run)
         )
@@ -134,11 +128,6 @@ struct QuickSearchView: View {
     @ObservedObject var model: QuickSearchModel
     let run: (UUID) -> Void
 
-    // Same corners as the Terminal capsule when it grows.
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: CapsuleStyle.height / 2, style: .circular)
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             field
@@ -153,11 +142,7 @@ struct QuickSearchView: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(width: model.size.width, height: model.size.height)
-        .clipShape(shape)
-        .modifier(FloatingCapsuleSurface(shape: shape, isFocused: true))
-        .padding(QuickSearchModel.shadowMargin)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(FloatingSearchSurface(size: model.size))
     }
 
     private var field: some View {

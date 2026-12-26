@@ -61,7 +61,8 @@ struct SearchOptions: Equatable {
     var calculates = false
     var findsFiles = false
 
-    /// The files are off until the user asks for them: macOS wants a permission to show them.
+    /// The files are off until the user asks for them: macOS wants a permission to show them,
+    /// and some search engines give a meaning of their own to the mark.
     static func value(from defaults: UserDefaults) -> SearchOptions {
         SearchOptions(
             calculates: defaults.object(forKey: calculationsKey) as? Bool ?? true,
@@ -94,58 +95,95 @@ enum SearchResult: Identifiable, Equatable {
         case .web(_, let url): url
         }
     }
+
+    var isInFinder: Bool {
+        switch self {
+        case .application, .file: true
+        case .calculation, .web: false
+        }
+    }
+}
+
+/// What the capsule says when it has no file to show.
+enum FileMessage {
+    case writeName, reading, nothingFound
+
+    var text: String {
+        switch self {
+        case .writeName: tr("Scrivi il nome di un file o di una cartella")
+        case .reading: tr("Cerco nella tua cartella utente…")
+        case .nothingFound: tr("Nessun file trovato")
+        }
+    }
 }
 
 @MainActor
 final class WebSearchModel: ObservableObject {
     static let rowHeight: CGFloat = 40
     static let listInset: CGFloat = 6
-    private static let mostFiles = 4
-    private static let mostApplicationsAndFiles = 7
-    /// The capsule with a calculation, apps, files, and the web search.
-    static let tallestHeight = height(rows: mostApplicationsAndFiles + 2)
+    /// The rows in sight. More files can be reached by scrolling, the other results always fit.
+    private static let mostRows = 8
+    static let largestSize = CGSize(width: FloatingSearchField.capsuleWidth, height: height(rows: mostRows))
 
     let engine: SearchEngine
-    private let options: SearchOptions
-    private let findFiles: FileSearch.Find
-    private var files: [FoundFile] = []
+    let options: SearchOptions
+    private let files: FileIndex
     private var fileSearch: Task<Void, Never>?
+    private var fileReading: Task<Void, Never>?
+    private var isReadingFiles = false
     private var hasMoved = false
-    var onSizeChange: (() -> Void)?
     @Published private(set) var results: [SearchResult] = []
+    @Published private(set) var message: FileMessage?
     @Published private(set) var selection = 0
+    /// How many rows the capsule has room for.
+    @Published private var rows = 0
+    /// While ⌘ is held, an app or a file is shown in the Finder instead of being opened.
+    @Published var isCommandDown = false
     @Published var query = "" {
         didSet {
             guard query != oldValue else { return }
             hasMoved = false
-            update(keeping: nil)
-            lookForFiles()
+            fileSearch?.cancel()
+            fileSearch = nil
+            if let fileQuery { startFileSearch(fileQuery) } else { update(keeping: nil) }
         }
     }
     var applications: [InstalledApplication] {
         // Return must keep opening what the user is looking at.
-        didSet { update(keeping: selected?.id) }
+        didSet { if fileQuery == nil { update(keeping: selected?.id) } }
     }
 
     init(
         engine: SearchEngine,
         applications: [InstalledApplication],
         options: SearchOptions = SearchOptions(),
-        findFiles: @escaping FileSearch.Find = { await FileSearch.find($0) }
+        files: FileIndex = FileIndex()
     ) {
         self.engine = engine
         self.applications = applications
         self.options = options
-        self.findFiles = findFiles
+        self.files = files
     }
 
-    deinit { fileSearch?.cancel() }
+    deinit {
+        fileSearch?.cancel()
+        fileReading?.cancel()
+    }
 
     var selected: SearchResult? {
         results.indices.contains(selection) ? results[selection] : nil
     }
 
-    var size: CGSize { CGSize(width: FloatingSearchField.capsuleWidth, height: Self.height(rows: results.count)) }
+    var size: CGSize {
+        CGSize(width: FloatingSearchField.capsuleWidth, height: Self.height(rows: rows))
+    }
+
+    var selectionShowsInFinder: Bool { isCommandDown && selected?.isInFinder == true }
+
+    /// The name of the file to look for, when the search starts with the mark.
+    var fileQuery: String? { options.findsFiles ? FileSearch.query(in: query) : nil }
+
+    var isLookingForFiles: Bool { isReadingFiles || fileSearch != nil }
 
     func moveSelection(by offset: Int) {
         guard !results.isEmpty else { return }
@@ -153,33 +191,71 @@ final class WebSearchModel: ObservableObject {
         selection = (selection + offset + results.count) % results.count
     }
 
-    /// The files arrive a moment after the rest, so typing never waits for them.
+    // MARK: Files
+
+    private func startFileSearch(_ name: String) {
+        lookForFiles()
+        // Until the new results arrive, Return must not open a file that no longer matches.
+        show(files: results.compactMap { result in
+            guard case .file(let file) = result, FileSearch.matches(file, query: name) else { return nil }
+            return file
+        })
+        // The folder may have changed since the capsule was last open.
+        if fileReading == nil { fileReading = Task { [weak self] in await self?.readFilesAgain() } }
+    }
+
+    func readFilesAgain() async {
+        isReadingFiles = true
+        await files.refresh { [weak self] in
+            Task { @MainActor in self?.lookForFiles() }
+        }
+        isReadingFiles = false
+        lookForFiles()
+        await fileSearch?.value
+    }
+
     private func lookForFiles() {
         fileSearch?.cancel()
-        guard options.findsFiles else { return }
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        fileSearch = Task { [weak self, findFiles] in
-            // Typing quickly starts one search, not one for each letter.
-            try? await Task.sleep(for: .milliseconds(100))
-            guard !Task.isCancelled else { return }
-            let found = await findFiles(text)
-            guard !Task.isCancelled, let self, found != files else { return }
-            files = found
-            update(keeping: hasMoved ? selected?.id : nil)
+        guard let name = fileQuery else { return }
+        fileSearch = Task { [weak self, files] in
+            let found = await files.find(name)
+            guard !Task.isCancelled, let self else { return }
+            fileSearch = nil
+            show(files: found)
         }
     }
+
+    private func show(files: [FoundFile]) {
+        let chosen = hasMoved ? selected?.id : nil
+        results = files.map(SearchResult.file)
+        selection = results.firstIndex { $0.id == chosen } ?? 0
+        if !files.isEmpty {
+            message = nil
+        } else if fileQuery?.isEmpty != false {
+            message = .writeName
+        } else {
+            message = isLookingForFiles ? .reading : .nothingFound
+        }
+        // The results still to come would change the height a second time for the same letter.
+        if fileSearch == nil || rows == 0 { fitRows() }
+    }
+
+    // MARK: Apps, calculations, and the web
 
     private func update(keeping id: String?) {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let web = engine.url(for: text).map { SearchResult.web(text: text, url: $0) }
         let calculation = options.calculates ? Calculation(text).map(SearchResult.calculation) : nil
-        let applications = matchingApplications(applications, query: text)
-        let files = matchingFiles(files, query: text)
-            .prefix(min(Self.mostFiles, Self.mostApplicationsAndFiles - applications.count))
-        results = [calculation].compactMap { $0 } + applications.map(SearchResult.application)
-            + files.map(SearchResult.file) + [web].compactMap { $0 }
+        results = [calculation].compactMap { $0 }
+            + matchingApplications(applications, query: text).map(SearchResult.application)
+            + [web].compactMap { $0 }
+        message = nil
         selection = results.firstIndex { $0.id == id } ?? 0
-        onSizeChange?()
+        fitRows()
+    }
+
+    private func fitRows() {
+        rows = message == nil ? min(results.count, Self.mostRows) : 1
     }
 
     private static func height(rows: Int) -> CGFloat {
@@ -195,7 +271,9 @@ final class WebSearchCoordinator {
     private let engine: @MainActor () -> SearchEngine
     private let options: @MainActor () -> SearchOptions
     private let copy: @MainActor (String) -> Void
+    private let showInFinder: @MainActor (URL) -> Void
     private let catalog: ApplicationCatalog
+    private let files = FileIndex()
     private var catalogUpdates: AnyCancellable?
 
     init(
@@ -206,12 +284,14 @@ final class WebSearchCoordinator {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         },
+        showInFinder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
         catalog: ApplicationCatalog
     ) {
         presenter = FloatingCapsulePresenter(pointerLocation: pointerLocation)
         self.engine = engine
         self.options = options
         self.copy = copy
+        self.showInFinder = showInFinder
         self.catalog = catalog
     }
 
@@ -220,29 +300,28 @@ final class WebSearchCoordinator {
             close()
             return
         }
-        let model = WebSearchModel(engine: engine(), applications: catalog.applications, options: options())
+        let model = WebSearchModel(engine: engine(), applications: catalog.applications, options: options(), files: files)
         catalogUpdates = catalog.$applications.dropFirst().sink { [weak model] in model?.applications = $0 }
-        let open: @MainActor (SearchResult) -> Void = { [weak self] result in
-            self?.close()
-            if case .calculation(let calculation) = result { self?.copy(calculation.copied()) }
-            if let url = result.url { onOpen(url) }
-        }
-        model.onSizeChange = { [weak self, weak model] in
-            if let model { self?.presenter.resize(to: model.size) }
+        let open: @MainActor (SearchResult, NSEvent.ModifierFlags) -> Void = { [weak self] result, modifiers in
+            guard let self else { return }
+            close()
+            if case .calculation(let calculation) = result { copy(calculation.copied()) }
+            guard let url = result.url else { return }
+            if modifiers.contains(.command), result.isInFinder { showInFinder(url) } else { onOpen(url) }
         }
         presenter.show(
-            size: model.size,
-            tallest: WebSearchModel.tallestHeight,
+            size: WebSearchModel.largestSize,
             onKeyDown: { event in
                 switch event.keyCode {
                 case 125: model.moveSelection(by: 1)
                 case 126: model.moveSelection(by: -1)
-                case 36, 76: if let result = model.selected { open(result) }
+                case 36, 76: if let result = model.selected { open(result, event.modifierFlags) }
                 default: return false
                 }
                 return true
             },
-            content: WebSearchView(model: model, open: open)
+            onModifiersChange: { model.isCommandDown = $0.contains(.command) },
+            content: WebSearchView(model: model) { open($0, NSEvent.modifierFlags) }
         )
     }
 
@@ -255,34 +334,50 @@ struct WebSearchView: View {
     @ObservedObject var model: WebSearchModel
     let open: (SearchResult) -> Void
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: CapsuleStyle.height / 2, style: .circular)
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             field
-            VStack(spacing: 0) {
-                ForEach(Array(model.results.enumerated()), id: \.element.id) { index, result in
-                    SearchResultRow(result: result, engine: model.engine, isSelected: index == model.selection) {
-                        open(result)
+            if let message = model.message {
+                Text(message.text)
+                    .font(.system(size: 13))
+                    .foregroundStyle(CapsuleStyle.secondaryText)
+                    .frame(maxWidth: .infinity, minHeight: WebSearchModel.rowHeight, alignment: .leading)
+                    .padding(.leading, WebSearchModel.listInset + SearchResultRow.inset + CapsuleStyle.controlSize + 10)
+            }
+            ScrollViewReader { list in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(model.results.enumerated()), id: \.element.id) { index, result in
+                            SearchResultRow(
+                                result: result,
+                                engine: model.engine,
+                                isSelected: index == model.selection,
+                                isCommandDown: model.isCommandDown
+                            ) {
+                                open(result)
+                            }
+                        }
                     }
+                    .padding(.horizontal, WebSearchModel.listInset)
+                }
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize)
+                .padding(.bottom, model.results.isEmpty ? 0 : WebSearchModel.listInset)
+                .onChange(of: model.selected?.id) { _, id in
+                    if let id { list.scrollTo(id) }
                 }
             }
-            .padding(.horizontal, WebSearchModel.listInset)
-            Spacer(minLength: 0)
         }
-        .frame(width: model.size.width, height: model.size.height)
-        .clipShape(shape)
-        .modifier(FloatingCapsuleSurface(shape: shape, isFocused: true))
-        .padding(TerminalCapsuleMetrics.shadowMargin)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(FloatingSearchSurface(size: model.size))
     }
 
     private var field: some View {
         FloatingSearchField(
             label: tr("Cerca app o sul web"),
-            placeholder: tr("Cerca app o su \(model.engine.title)…"),
+            placeholder: model.options.findsFiles
+                ? tr("Cerca, o scrivi ! per i file")
+                : tr("Cerca app o su \(model.engine.title)…"),
+            systemImage: model.fileQuery == nil ? "magnifyingglass" : "folder",
             text: $model.query
         )
         // Lines up with the icons of the results.
@@ -298,6 +393,7 @@ private struct SearchResultRow: View {
     let result: SearchResult
     let engine: SearchEngine
     let isSelected: Bool
+    let isCommandDown: Bool
     let open: () -> Void
     // The pointer only highlights: the capsule opens under it, so it must not change what Return opens.
     @StateObject private var hover = CapsuleHover()
@@ -317,12 +413,23 @@ private struct SearchResultRow: View {
                 case .application(let application):
                     icon(NSWorkspace.shared.icon(forFile: application.url.path))
                     CapsuleLabel(title: application.name)
-                    kind(tr("App"))
+                    kind(showsInFinder ? tr("Mostra nel Finder") : tr("App"))
                 case .file(let file):
                     icon(file.icon)
-                    CapsuleLabel(title: file.name)
-                    // The folder tells apart files with the same name.
-                    kind(shortened(file.folderName))
+                    // The folder tells apart files with the same name. Its end says more than its start.
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(file.name)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white)
+                            .truncationMode(.middle)
+                        Text(file.folder == FileIndex.homeName ? tr("Cartella utente") : file.folder)
+                            .font(.system(size: 11))
+                            .foregroundStyle(CapsuleStyle.secondaryText)
+                            .truncationMode(.head)
+                    }
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if showsInFinder { kind(tr("Mostra nel Finder")) }
                 case .web(let text, _):
                     CapsuleChip(systemImage: "globe", isSelected: isSelected)
                     CapsuleLabel(title: text)
@@ -339,6 +446,9 @@ private struct SearchResultRow: View {
         .onHover { hover.isInside = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+
+    /// Said by the row that Return opens and by the one under the pointer.
+    private var showsInFinder: Bool { isCommandDown && (isSelected || hover.isInside) }
 
     private func icon(_ image: NSImage) -> some View {
         Image(nsImage: image)
@@ -360,10 +470,5 @@ private struct SearchResultRow: View {
             .font(.system(size: 11))
             .foregroundStyle(CapsuleStyle.secondaryText)
             .fixedSize()
-    }
-
-    /// A long folder name must leave room for the name of the file.
-    private func shortened(_ name: String) -> String {
-        name.count > 18 ? name.prefix(17).trimmingCharacters(in: .whitespaces) + "…" : name
     }
 }

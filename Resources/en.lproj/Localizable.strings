@@ -11,6 +11,7 @@
 "Annulla" = "Cancel";
 "Annulla (modifica)" = "Undo";
 "App" = "App";
+"App, web, calcoli e, con !, i file. Si regola nelle Impostazioni." = "Apps, the web, calculations, and files with !. Set it up in Settings.";
 "Applicazione" = "App";
 "Apri app · %@" = "Open app · %@";
 "Apri app, siti e file con un clic o una combinazione di tasti." = "Open apps, websites, and files with a click or a key combination.";
@@ -32,13 +33,16 @@
 "Cambia la combinazione di tasti" = "Change the key combination";
 "Cancella la ricerca" = "Clear the search";
 "Cancella la ricerca (Esc)" = "Clear the search (Esc)";
+"Cartella utente" = "Home folder";
 "Cerca app o su %@…" = "Search apps or %@…";
 "Cerca app o sul web" = "Search apps or the web";
 "Cerca e avvia una shortcut" = "Find and run a shortcut";
 "Cerca shortcut" = "Search shortcuts";
 "Cerca shortcut…" = "Search shortcuts…";
 "Cerca su %@" = "Search %@";
+"Cerca, o scrivi ! per i file" = "Search, or type ! for files";
 "Cerco i formati disponibili…" = "Looking for available formats…";
+"Cerco nella tua cartella utente…" = "Looking in your home folder…";
 "Chiudi (Esc)" = "Close (Esc)";
 "Chiudi capsula" = "Close capsule";
 "Chiudi finestra" = "Close Window";
@@ -133,7 +137,6 @@
 "Le notifiche sono disattivate: attivale in Impostazioni di Sistema → Notifiche." = "Notifications are off: turn them on in System Settings → Notifications.";
 "Le tue shortcut" = "Your shortcuts";
 "L’estensione di destinazione non è valida." = "The destination extension is not valid.";
-"Li trova per nome. macOS ti chiede il permesso di vedere Documenti, Scrivania e Download." = "Finds them by name. macOS asks you for permission to see Documents, Desktop, and Downloads.";
 "L’importazione aggiunge le shortcut del file a quelle che hai già." = "Importing adds the shortcuts in the file to the ones you have.";
 "Lingua" = "Language";
 "Lingua dell’app" = "App language";
@@ -147,7 +150,10 @@
 "Modifica %@" = "Edit %@";
 "Modifica shortcut" = "Edit shortcut";
 "Mostra nel Dock" = "Show in Dock";
+"Mostra nel Finder" = "Show in Finder";
 "Motore di ricerca" = "Search engine";
+"Nella capsula scrivi ! e il nome, per esempio !fattura. macOS ti chiede il permesso di vedere le tue cartelle." = "In the capsule type ! and the name, such as !invoice. macOS asks you for permission to see your folders.";
+"Nessun file trovato" = "No files found";
 "Nessun formato comune è disponibile per tutti i file selezionati." = "No format is available for all the selected files.";
 "Nessun output." = "No output.";
 "Nessuna conversione disponibile per questo file." = "No conversion is available for this file.";
@@ -191,6 +197,7 @@
 "Scegli un formato · Esc per chiudere" = "Choose a format · Esc to close";
 "Sceglierai il file da convertire quando attivi la shortcut." = "You will choose the file when you run the shortcut.";
 "Scrivi 12*8, √16, 15% di 80 o sin(30). Invio copia il risultato." = "Type 12*8, √16, 15% of 80, or sin(30). Return copies the result.";
+"Scrivi il nome di un file o di una cartella" = "Write the name of a file or folder";
 "Scrivi un comando…" = "Write a command…";
 "Se disattivato, il menu si chiude dopo la prima conversione riuscita." = "When off, the menu closes after the first successful conversion.";
 "Seleziona tutto" = "Select All";
@@ -205,5 +212,4 @@
 "Terminato con codice %lld." = "Ended with code %lld.";
 "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare." = "Hold one or more of ⌘ ⌥ ⌃ ⇧ and press a key. Esc to cancel.";
 "Tipo di azione" = "Action type";
-"Trova app, file e siti, e fa i calcoli. Si regola nelle Impostazioni." = "Finds apps, files, and websites, and calculates. Set it up in Settings.";
 "Versione %@" = "Version %@";

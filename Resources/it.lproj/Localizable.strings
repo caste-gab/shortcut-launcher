@@ -11,6 +11,7 @@
 "Annulla" = "Annulla";
 "Annulla (modifica)" = "Annulla";
 "App" = "App";
+"App, web, calcoli e, con !, i file. Si regola nelle Impostazioni." = "App, web, calcoli e, con !, i file. Si regola nelle Impostazioni.";
 "Applicazione" = "Applicazione";
 "Apri app · %@" = "Apri app · %@";
 "Apri app, siti e file con un clic o una combinazione di tasti." = "Apri app, siti e file con un clic o una combinazione di tasti.";
@@ -32,13 +33,16 @@
 "Cambia la combinazione di tasti" = "Cambia la combinazione di tasti";
 "Cancella la ricerca" = "Cancella la ricerca";
 "Cancella la ricerca (Esc)" = "Cancella la ricerca (Esc)";
+"Cartella utente" = "Cartella utente";
 "Cerca app o su %@…" = "Cerca app o su %@…";
 "Cerca app o sul web" = "Cerca app o sul web";
 "Cerca e avvia una shortcut" = "Cerca e avvia una shortcut";
 "Cerca shortcut" = "Cerca shortcut";
 "Cerca shortcut…" = "Cerca shortcut…";
 "Cerca su %@" = "Cerca su %@";
+"Cerca, o scrivi ! per i file" = "Cerca, o scrivi ! per i file";
 "Cerco i formati disponibili…" = "Cerco i formati disponibili…";
+"Cerco nella tua cartella utente…" = "Cerco nella tua cartella utente…";
 "Chiudi (Esc)" = "Chiudi (Esc)";
 "Chiudi capsula" = "Chiudi capsula";
 "Chiudi finestra" = "Chiudi finestra";
@@ -133,7 +137,6 @@
 "Le notifiche sono disattivate: attivale in Impostazioni di Sistema → Notifiche." = "Le notifiche sono disattivate: attivale in Impostazioni di Sistema → Notifiche.";
 "Le tue shortcut" = "Le tue shortcut";
 "L’estensione di destinazione non è valida." = "L’estensione di destinazione non è valida.";
-"Li trova per nome. macOS ti chiede il permesso di vedere Documenti, Scrivania e Download." = "Li trova per nome. macOS ti chiede il permesso di vedere Documenti, Scrivania e Download.";
 "L’importazione aggiunge le shortcut del file a quelle che hai già." = "L’importazione aggiunge le shortcut del file a quelle che hai già.";
 "Lingua" = "Lingua";
 "Lingua dell’app" = "Lingua dell’app";
@@ -147,7 +150,10 @@
 "Modifica %@" = "Modifica %@";
 "Modifica shortcut" = "Modifica shortcut";
 "Mostra nel Dock" = "Mostra nel Dock";
+"Mostra nel Finder" = "Mostra nel Finder";
 "Motore di ricerca" = "Motore di ricerca";
+"Nella capsula scrivi ! e il nome, per esempio !fattura. macOS ti chiede il permesso di vedere le tue cartelle." = "Nella capsula scrivi ! e il nome, per esempio !fattura. macOS ti chiede il permesso di vedere le tue cartelle.";
+"Nessun file trovato" = "Nessun file trovato";
 "Nessun formato comune è disponibile per tutti i file selezionati." = "Nessun formato comune è disponibile per tutti i file selezionati.";
 "Nessun output." = "Nessun output.";
 "Nessuna conversione disponibile per questo file." = "Nessuna conversione disponibile per questo file.";
@@ -191,6 +197,7 @@
 "Scegli un formato · Esc per chiudere" = "Scegli un formato · Esc per chiudere";
 "Sceglierai il file da convertire quando attivi la shortcut." = "Sceglierai il file da convertire quando attivi la shortcut.";
 "Scrivi 12*8, √16, 15% di 80 o sin(30). Invio copia il risultato." = "Scrivi 12*8, √16, 15% di 80 o sin(30). Invio copia il risultato.";
+"Scrivi il nome di un file o di una cartella" = "Scrivi il nome di un file o di una cartella";
 "Scrivi un comando…" = "Scrivi un comando…";
 "Se disattivato, il menu si chiude dopo la prima conversione riuscita." = "Se disattivato, il menu si chiude dopo la prima conversione riuscita.";
 "Seleziona tutto" = "Seleziona tutto";
@@ -205,5 +212,4 @@
 "Terminato con codice %lld." = "Terminato con codice %lld.";
 "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare." = "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare.";
 "Tipo di azione" = "Tipo di azione";
-"Trova app, file e siti, e fa i calcoli. Si regola nelle Impostazioni." = "Trova app, file e siti, e fa i calcoli. Si regola nelle Impostazioni.";
 "Versione %@" = "Versione %@";

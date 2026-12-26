@@ -1,65 +1,113 @@
 import AppKit
-import CoreServices
 import UniformTypeIdentifiers
 
 struct FoundFile: Identifiable, Equatable, Sendable {
     let url: URL
     let isFolder: Bool
-    /// When the user last opened it, or else changed it.
-    let lastUsed: Date
+    let modified: Date
+    /// The way from the home folder, such as "Documents › Work".
+    let folder: String
+    /// Without capitals and accents. Bytes are searched much faster than text, at every letter typed.
+    fileprivate let plainName: [UInt8]
+    fileprivate let plainFolder: [UInt8]
 
     var id: String { url.path }
     var name: String { url.lastPathComponent }
-    var folderName: String { FileManager.default.displayName(atPath: url.deletingLastPathComponent().path) }
 
     /// Chosen by the kind of file: reading the icon of the file itself would open it.
     @MainActor var icon: NSImage {
         let kind = isFolder ? .folder : UTType(filenameExtension: url.pathExtension) ?? .data
         return NSWorkspace.shared.icon(for: kind)
     }
+
+    fileprivate init(url: URL, isFolder: Bool, modified: Date, folder: String, plainFolder: [UInt8]) {
+        self.url = url
+        self.isFolder = isFolder
+        self.modified = modified
+        self.folder = folder
+        self.plainFolder = plainFolder
+        plainName = plain(url.lastPathComponent)
+    }
 }
 
-/// Finds files and folders by name with the index of Spotlight. Nothing is saved or sent anywhere.
-enum FileSearch {
-    typealias Find = @Sendable (String) async -> [FoundFile]
+private func plain(_ text: String) -> [UInt8] {
+    Array(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).utf8)
+}
 
-    static let shortestQuery = 2
-
-    static func find(_ query: String) async -> [FoundFile] {
-        await find(query, in: places(home: FileManager.default.homeDirectoryForCurrentUser))
-    }
-
-    static func find(_ query: String, in places: [URL]) async -> [FoundFile] {
-        guard query.count >= shortestQuery, let search = SpotlightSearch(condition(for: query), in: places) else { return [] }
-        return await withTaskCancellationHandler {
-            await Task.detached(priority: .userInitiated) { matchingFiles(search.run(), query: query) }.value
-        } onCancel: {
-            search.stop()
+private extension [UInt8] {
+    /// Where the word appears, looking from `start`.
+    func position(of word: [UInt8], from start: Int = 0) -> Int? {
+        withUnsafeBytes { text in
+            word.withUnsafeBytes { word in
+                guard start < text.count, let base = text.baseAddress,
+                      let found = memmem(base + start, text.count - start, word.baseAddress!, word.count) else { return nil }
+                return UnsafeRawPointer(found) - base
+            }
         }
     }
+}
 
-    /// The folders of the user. The Library belongs to the apps, except for the drives in the cloud.
-    static func places(home: URL) -> [URL] {
-        let folders = (try? FileManager.default.contentsOfDirectory(
-            at: home, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles
-        )) ?? []
-        return folders.filter { $0.lastPathComponent != "Library" && $0.hasDirectoryPath }
-            + ["Mobile Documents/com~apple~CloudDocs", "CloudStorage"].map {
-                home.appendingPathComponent("Library/" + $0, isDirectory: true)
+enum FileSearch {
+    /// Written at the start of a search to look only for files.
+    static let mark: Character = "!"
+
+    /// What follows the mark, or nil when the user is not looking for files.
+    static func query(in text: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.first == mark else { return nil }
+        return text.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Lower is better. Nil when a word of the search is missing.
+    fileprivate static func score(_ file: FoundFile, words: [[UInt8]]) -> Int? {
+        var total = 0
+        var isInName = false
+        for word in words {
+            if let position = file.plainName.position(of: word) {
+                isInName = true
+                let end = position + word.count
+                if position == 0 {
+                    total += end == file.plainName.count || file.plainName[end] == UInt8(ascii: ".") ? 0 : 1
+                } else {
+                    total += startsWord(word, in: file, at: position) ? 2 : 3
+                }
+            } else if file.plainFolder.position(of: word) != nil {
+                total += 4
+            } else {
+                return nil
             }
+        }
+        // A folder that matches by itself must not list everything it contains.
+        return isInName ? total : nil
     }
 
-    /// Every word of the search must start a word of the name.
-    static func condition(for query: String) -> String {
-        words(of: query).map { word in
-            let text = word.map { "\\\"*".contains($0) ? "\\\($0)" : String($0) }.joined()
-            return "(kMDItemFSName == \"\(text)*\"cdw)"
-        }.joined(separator: " && ")
+    static func matches(_ file: FoundFile, query: String) -> Bool {
+        score(file, words: words(of: query)) != nil
     }
 
-    fileprivate static func words(of query: String) -> [String] {
-        query.split(whereSeparator: \.isWhitespace).map(String.init)
+    fileprivate static func words(of query: String) -> [[UInt8]] {
+        query.split(whereSeparator: \.isWhitespace).map { plain(String($0)) }.filter { !$0.isEmpty }
     }
+
+    /// "Report" starts a word in "My report", "My_Report", and "MyReport2026".
+    private static func startsWord(_ word: [UInt8], in file: FoundFile, at first: Int) -> Bool {
+        let name = Array(file.name.utf8)
+        // Letters with accents take more bytes in the real name, where capitals are then out of reach.
+        let showsCapitals = name.count == file.plainName.count
+        var position: Int? = first
+        while let start = position {
+            let (previous, current) = (file.plainName[start - 1], file.plainName[start])
+            if !isWritten(previous) || isDigit(previous) != isDigit(current) { return true }
+            if showsCapitals, isCapital(name[start]), !isCapital(name[start - 1]) { return true }
+            position = file.plainName.position(of: word, from: start + 1)
+        }
+        return false
+    }
+
+    private static func isDigit(_ byte: UInt8) -> Bool { (48...57).contains(byte) }
+    private static func isCapital(_ byte: UInt8) -> Bool { (65...90).contains(byte) }
+    /// A letter or a number. Every byte above 127 belongs to a letter of another alphabet.
+    private static func isWritten(_ byte: UInt8) -> Bool { isDigit(byte) || (97...122).contains(byte) || byte > 127 }
 
     /// macOS hides the files of these folders until the user allows the app to see them. It asks once.
     /// Returns false when a folder was refused. It waits for the answer: never call it on the main thread.
@@ -78,91 +126,142 @@ enum FileSearch {
     }
 }
 
-/// The best files first: names that start with the search, then the last used.
-func matchingFiles(_ files: [FoundFile], query: String) -> [FoundFile] {
-    let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .anchored]
-    guard term.count >= FileSearch.shortestQuery else { return [] }
-    let words = FileSearch.words(of: term)
+/// The names of the files and folders in the home folder of the user. They stay in memory: nothing is saved.
+///
+/// The index of Spotlight misses many files, and only finds the start of a word.
+final class FileIndex: @unchecked Sendable {
+    /// Stands for the home folder where the user sees the place of a file.
+    static let homeName = "~"
+    private static let mostFiles = 400_000
+    private static let mostResults = 50
+    /// Made by tools, not by the user.
+    private static let generated: Set<String> = ["node_modules", "__pycache__", "venv", "Pods", "DerivedData"]
+    /// Folders that the Finder shows as a single file.
+    private static let packages: Set<String> = [
+        "app", "photoslibrary", "musiclibrary", "tvlibrary", "imovielibrary", "bundle", "framework", "plugin",
+        "xcodeproj", "xcworkspace", "playground", "pages", "numbers", "key", "rtfd", "logicx", "band"
+    ]
 
-    return files
-        .filter { file in
-            guard !isInnerPart(file.url) else { return false }
-            let nameWords = wordStarts(of: file.name)
-            return words.allSatisfy { word in nameWords.contains { $0.range(of: word, options: options) != nil } }
-        }
-        .map { (file: $0, startsWithTerm: $0.name.range(of: term, options: options) != nil) }
-        .sorted {
-            $0.startsWithTerm == $1.startsWithTerm ? $0.file.lastUsed > $1.file.lastUsed : $0.startsWithTerm
-        }
-        .map(\.file)
-}
-
-/// The name from the start of each of its words: "MyReport_2026" gives "MyReport_2026", "Report_2026", and "2026".
-private func wordStarts(of name: String) -> [Substring] {
-    var starts: [Substring] = []
-    var previous: Character?
-    for index in name.indices {
-        let character = name[index]
-        let isWord = character.isLetter || character.isNumber
-        let followsWord = previous.map { $0.isLetter || $0.isNumber } ?? false
-        let changes = previous.map { ($0.isLowercase && character.isUppercase) || $0.isNumber != character.isNumber } ?? true
-        if previous == nil || (isWord && (!followsWord || changes)) { starts.append(name[index...]) }
-        previous = character
-    }
-    return starts
-}
-
-/// Files inside apps, photo libraries, and the hidden or generated folders of projects.
-private func isInnerPart(_ url: URL) -> Bool {
-    let packages: Set<String> = ["app", "photoslibrary", "musiclibrary", "tvlibrary", "bundle", "framework", "xcodeproj", "lproj"]
-    let folders = url.deletingLastPathComponent().pathComponents
-    return url.lastPathComponent.hasPrefix(".") || folders.contains {
-        $0.hasPrefix(".") || $0 == "node_modules" || packages.contains(($0 as NSString).pathExtension.lowercased())
-    }
-}
-
-/// One search in the index of Spotlight, which can be stopped from another thread.
-private final class SpotlightSearch: @unchecked Sendable {
-    private static let mostResults = 400
-    private let query: MDQuery
-
-    init?(_ condition: String, in places: [URL]) {
-        let text = "(\(condition)) && kMDItemContentTypeTree != \"com.apple.application\""
-        let order = [kMDItemLastUsedDate, kMDItemFSContentChangeDate].compactMap { $0 } as CFArray
-        // Collected during the search: asking for them one file at a time is slow.
-        let details = [kMDItemContentType, kMDItemLastUsedDate, kMDItemFSContentChangeDate]
-            .compactMap { $0 } as CFArray
-        guard let query = MDQueryCreate(kCFAllocatorDefault, text as CFString, details, order) else { return nil }
-        for name in [kMDItemLastUsedDate, kMDItemFSContentChangeDate].compactMap({ $0 }) {
-            MDQuerySetSortOptionFlagsForAttribute(query, name, kMDQueryReverseSortOrderFlag.rawValue)
-        }
-        MDQuerySetSearchScope(query, places as CFArray, 0)
-        MDQuerySetMaxCount(query, Self.mostResults)
-        self.query = query
+    private struct Place {
+        let url: URL
+        let folder: String
+        let plainFolder: [UInt8]
     }
 
-    func run() -> [FoundFile] {
-        guard MDQueryExecute(query, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return [] }
-        return (0..<MDQueryGetResultCount(query)).compactMap { index in
-            func value(_ name: CFString) -> Any? {
-                MDQueryGetAttributeValueOfResultAtIndex(query, name, index)
-                    .map { Unmanaged<AnyObject>.fromOpaque($0).takeUnretainedValue() }
+    private let home: URL
+    private let lock = NSLock()
+    // All protected by the lock.
+    private var files: [FoundFile] = []
+    private var reading: Task<Void, Never>?
+    private var onProgress: @Sendable () -> Void = {}
+
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        self.home = home
+    }
+
+    /// Reads the home folder again. Meanwhile the files already known can be searched, and `onProgress`
+    /// tells when there are more.
+    func refresh(onProgress: @escaping @Sendable () -> Void) async {
+        let task = lock.withLock {
+            self.onProgress = onProgress
+            if let reading { return reading }
+            let task = Task { [self] in
+                await withCheckedContinuation { done in
+                    // macOS stops the reading while it asks for a permission, so it needs a thread of its own.
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        self.read()
+                        done.resume()
+                    }
+                }
             }
-            // The index has no list of paths: each one comes from its file.
-            guard let pointer = MDQueryGetResultAtIndex(query, index),
-                  let path = MDItemCopyAttribute(
-                      Unmanaged<MDItem>.fromOpaque(pointer).takeUnretainedValue(), kMDItemPath
-                  ) as? String else { return nil }
+            reading = task
+            return task
+        }
+        await task.value
+    }
+
+    func find(_ query: String) async -> [FoundFile] {
+        let words = FileSearch.words(of: query)
+        guard !words.isEmpty else { return [] }
+        let files = lock.withLock { self.files }
+        return await Task.detached(priority: .userInitiated) { () -> [FoundFile] in
+            var found: [(file: FoundFile, score: Int)] = []
+            for file in files {
+                if let score = FileSearch.score(file, words: words) { found.append((file, score)) }
+            }
+            guard !Task.isCancelled else { return [] }
+            found.sort { $0.score == $1.score ? $0.file.modified > $1.file.modified : $0.score < $1.score }
+            // The newest copy of each file first: projects and backups repeat the same names many times.
+            var names: Set<[UInt8]> = []
+            var copies: [FoundFile] = []
+            var results: [FoundFile] = []
+            for (file, _) in found where results.count < Self.mostResults {
+                if names.insert(file.plainName).inserted { results.append(file) } else { copies.append(file) }
+            }
+            return Array((results + copies).prefix(Self.mostResults))
+        }.value
+    }
+
+    /// Goes one level at a time, so the files closer to the home folder are known first.
+    private func read() {
+        var found: [FoundFile] = []
+        var places = [Place(url: home, folder: Self.homeName, plainFolder: [])]
+        let cloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        places.append(Place(url: cloud, folder: "iCloud Drive", plainFolder: plain("iCloud Drive")))
+        var lastProgress = Date()
+        var next = 0
+        while next < places.count, found.count < Self.mostFiles {
+            let place = places[next]
+            next += 1
+            autoreleasepool {
+                for file in contents(of: place) {
+                    found.append(file)
+                    guard file.isFolder, isOpened(file, in: place) else { continue }
+                    let isTop = place.folder == Self.homeName
+                    places.append(Place(
+                        url: file.url,
+                        folder: isTop ? file.name : "\(place.folder) › \(file.name)",
+                        plainFolder: place.plainFolder + [UInt8(ascii: "/")] + file.plainName
+                    ))
+                }
+            }
+            if Date().timeIntervalSince(lastProgress) > 0.3 {
+                publish(found, isComplete: false)
+                lastProgress = Date()
+            }
+        }
+        publish(found, isComplete: true)
+    }
+
+    private func contents(of place: Place) -> [FoundFile] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .contentModificationDateKey]
+        let urls = try? FileManager.default.contentsOfDirectory(
+            at: place.url, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles
+        )
+        return (urls ?? []).map { url in
+            let values = try? url.resourceValues(forKeys: keys)
             return FoundFile(
-                url: URL(fileURLWithPath: path),
-                isFolder: value(kMDItemContentType) as? String == UTType.folder.identifier,
-                lastUsed: value(kMDItemLastUsedDate) as? Date ?? value(kMDItemFSContentChangeDate) as? Date ?? .distantPast
+                url: url,
+                isFolder: values?.isDirectory == true && !Self.packages.contains(url.pathExtension.lowercased()),
+                modified: values?.contentModificationDate ?? .distantPast,
+                folder: place.folder,
+                plainFolder: place.plainFolder
             )
         }
     }
 
-    func stop() {
-        MDQueryStop(query)
+    /// The Library belongs to the apps, except for the drive in the cloud, which is read on its own.
+    private func isOpened(_ folder: FoundFile, in place: Place) -> Bool {
+        !Self.generated.contains(folder.name) && !(place.folder == Self.homeName && folder.name == "Library")
+    }
+
+    private func publish(_ found: [FoundFile], isComplete: Bool) {
+        let onProgress = lock.withLock {
+            // While reading again, fewer files than before would make some results disappear for a moment.
+            if isComplete || found.count > files.count { files = found }
+            if isComplete { reading = nil }
+            return self.onProgress
+        }
+        onProgress()
     }
 }

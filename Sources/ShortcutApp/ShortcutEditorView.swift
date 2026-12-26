@@ -350,7 +350,7 @@ struct ShortcutEditorView: View {
         case .terminalCommand:
             actionHint(tr("La capsula ti chiederà il comando quando attivi la shortcut."))
         case .webSearch:
-            actionHint(tr("Trova app, file e siti, e fa i calcoli. Si regola nelle Impostazioni."))
+            actionHint(tr("App, web, calcoli e, con !, i file. Si regola nelle Impostazioni."))
         case .browser:
             EmptyView()
         }
