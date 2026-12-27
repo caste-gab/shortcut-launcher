@@ -90,7 +90,7 @@ let untranslated: Set<String> = [
     // The updates: names in the property list of an app, the request to GitHub, and the command that reopens the app.
     "CFBundleShortVersionString", "LSMinimumSystemVersion", "ShortcutLauncher", "User-Agent",
     "while /bin/kill -0 ", " 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open ",
-    "Library", "Library/Mobile Documents/com~apple~CloudDocs", "iCloud Drive", "Pods", "DerivedData", "Shortcut Launcher", "ShortcutLauncherV2", "Notes", "notes-old \u{FFFC}.txt", "OK", "English", "Italiano", "Español",
+    "Library", "Library/Mobile Documents/com~apple~CloudDocs", "iCloud Drive", "Pods", "DerivedData", "Shortcut Launcher", "ShortcutLauncherV2", "Notes", "notes-old \u{FFFC}.txt", "OK", "Esc", "English", "Italiano", "Español",
     // The sound of a timer, the first keywords of the search, the size of an image, and what stands for the arrow in "10 km → mi".
     "Glass", "Library/Sounds", "YouTube", "Wikipedia", "Google Maps", "\u{FFFC} px", " in ",
     "Google", "DuckDuckGo", "Bing", "Ecosia", "Brave Search", "Qwant",

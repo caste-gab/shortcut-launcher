@@ -11,7 +11,10 @@ if [ -f "$ROOT/scripts/local.env" ]; then . "$ROOT/scripts/local.env"; fi
 
 swift build -c release --product ShortcutApp
 BIN_DIR="$(swift build -c release --show-bin-path)"
-APP="$ROOT/dist/ShortcutApp.app"
+# Signed away from this folder: iCloud adds information to the files of Documents, and codesign refuses it.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "${STAGE:?}"' EXIT
+APP="$STAGE/ShortcutApp.app"
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/ShortcutApp" "$APP/Contents/MacOS/ShortcutApp"
@@ -41,9 +44,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.8.0</string>
+    <string>0.9.0</string>
     <key>CFBundleVersion</key>
-    <string>11</string>
+    <string>12</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSAppleEventsUsageDescription</key>
@@ -66,4 +69,8 @@ PLIST
 xattr -cr "$APP"
 codesign --force --sign - "$APP" 2>/dev/null
 
-printf 'Created %s\n' "$APP"
+mkdir -p "$ROOT/dist"
+rm -rf "${ROOT:?}/dist/ShortcutApp.app"
+mv "$APP" "$ROOT/dist/ShortcutApp.app"
+
+printf 'Created %s\n' "$ROOT/dist/ShortcutApp.app"

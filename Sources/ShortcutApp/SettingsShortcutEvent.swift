@@ -31,6 +31,30 @@ private func heldModifiers(in event: NSEvent) -> ShortcutModifiers {
     return modifiers
 }
 
+/// The hotkey that opens a file in its app, while Return shows it in the capsule. It works only there.
+enum OpenFileHotKey {
+    static let key = "openFileHotKey"
+    static let initial = ShortcutHotKey(keyCode: 37, modifiers: .command, keyLabel: "L")
+
+    static func value(from defaults: UserDefaults) -> ShortcutHotKey {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(ShortcutHotKey.self, from: $0) } ?? initial
+    }
+
+    static func save(_ hotKey: ShortcutHotKey, to defaults: UserDefaults) {
+        defaults.set(try? JSONEncoder().encode(hotKey), forKey: key)
+    }
+
+    /// Whether the capsule does not need these keys for the text, the list, and the files.
+    static func isFree(_ hotKey: ShortcutHotKey) -> Bool {
+        // Return, Delete, Esc, and the arrows.
+        guard ![36, 76, 51, 53, 123, 124, 125, 126].contains(hotKey.keyCode) else { return false }
+        // Shift alone writes a capital letter.
+        guard hotKey.modifiers != .shift else { return false }
+        let isCommand = hotKey.modifiers == .command || hotKey.modifiers == [.command, .shift]
+        return !isCommand || !["A", "C", "V", "X", "Z", "W", "Q"].contains(hotKey.keyLabel.uppercased())
+    }
+}
+
 /// Waits for one key combination and keeps every key away from the text fields meanwhile.
 /// Esc or closing the window cancels. Other windows may take the keyboard for a moment, as
 /// apps that react to a held modifier do, without losing the choice.

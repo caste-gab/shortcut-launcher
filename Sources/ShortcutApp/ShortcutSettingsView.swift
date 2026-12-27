@@ -306,6 +306,23 @@ struct ShortcutSettingsView: View {
                     CapsuleLabel(title: tr("File e cartelle"), detail: filesDetail, detailLines: nil)
                 }
                 .modifier(SettingCapsule(systemImage: "folder.fill", color: .sun))
+
+                if searchFindsFiles {
+                    HStack(spacing: 10) {
+                        CapsuleLabel(
+                            title: tr("Apri un file nella sua app"),
+                            detail: tr("Invio mostra il file nella capsula. Questa combinazione lo apre fuori."),
+                            detailLines: nil
+                        )
+                        HotKeyButton(
+                            name: tr("Apri un file nella sua app"),
+                            hotKey: model.openFileHotKey,
+                            recorder: model.openFileRecorder,
+                            record: model.recordOpenFileHotKey
+                        )
+                    }
+                    .modifier(SettingCapsule(systemImage: "arrow.up.forward.app.fill", color: .sun))
+                }
             }
 
             section(tr("Timer")) {

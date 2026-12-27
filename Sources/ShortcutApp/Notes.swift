@@ -1,9 +1,16 @@
-import Foundation
+import AppKit
 import ShortcutCore
+
+/// Something the user drags or pastes in a note.
+enum NotePicture {
+    case file(URL)
+    case png(Data)
+}
 
 /// The notes of the user, each in a Markdown file.
 @MainActor
 final class NoteBook: ObservableObject {
+    private static let pictures = NSCache<NSString, NSImage>()
     private static let folderKey = "notesFolder"
     /// The text file chosen in version 0.7.0.
     private static let oldFileKey = "notesFile"
@@ -56,6 +63,32 @@ final class NoteBook: ObservableObject {
     /// Nil when the note could not be saved.
     func save(_ text: String, as note: QuickNote) -> QuickNote? {
         try? folder.save(text, as: note)
+    }
+
+    /// The path of a picture for the text of a note. Nil when it could not be saved.
+    func addPicture(_ picture: NotePicture) -> String? {
+        switch picture {
+        case .file(let url): try? folder.addPicture(from: url)
+        case .png(let data): try? folder.addPicture(png: data)
+        }
+    }
+
+    /// The picture at a path written in a note, no larger than it can be seen.
+    func picture(at path: String) -> NSImage? {
+        let url = folder.url.appendingPathComponent(path.removingPercentEncoding ?? path)
+        let date = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
+        guard let date else { return nil }
+        let key = "\(url.path) \(date.timeIntervalSince1970)" as NSString
+        if let known = Self.pictures.object(forKey: key) { return known }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1_600
+              ] as CFDictionary) else { return nil }
+        // Pictures of the screen have two dots for each point.
+        let picture = NSImage(cgImage: image, size: CGSize(width: image.width / 2, height: image.height / 2))
+        Self.pictures.setObject(picture, forKey: key)
+        return picture
     }
 
     func remove(_ note: QuickNote) -> Bool {

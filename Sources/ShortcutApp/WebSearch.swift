@@ -65,6 +65,7 @@ struct SearchOptions: Equatable {
     var takesNotes = false
     var findsFiles = false
     var keywords: [SearchKeyword] = []
+    var openFileHotKey = OpenFileHotKey.initial
 
     /// The files are off until the user asks for them: macOS wants a permission to show them,
     /// and some search engines give a meaning of their own to the mark.
@@ -74,12 +75,49 @@ struct SearchOptions: Equatable {
             startsTimers: defaults.object(forKey: timersKey) as? Bool ?? true,
             takesNotes: defaults.object(forKey: notesKey) as? Bool ?? true,
             findsFiles: defaults.bool(forKey: filesKey),
-            keywords: SearchKeyword.value(from: defaults)
+            keywords: SearchKeyword.value(from: defaults),
+            openFileHotKey: OpenFileHotKey.value(from: defaults)
         )
     }
 }
 
+/// Something the capsule can do, with an example of how to ask for it.
+struct GuideItem: Equatable {
+    let systemImage: String
+    let color: CapsuleColor
+    let example: String
+    let detail: String
+    /// What Return writes in the field. Nil when it has to be turned on in Settings first.
+    let text: String?
+
+    @MainActor
+    static func all(_ options: SearchOptions, engine: SearchEngine) -> [GuideItem] {
+        func item(_ systemImage: String, _ color: CapsuleColor, _ example: String, _ detail: String, _ text: String?) -> [GuideItem] {
+            [GuideItem(systemImage: systemImage, color: color, example: example, detail: detail, text: text)]
+        }
+        var items = item("magnifyingglass", .pink, "cal", tr("Trova app e shortcut, o cerca su \(engine.title)"), "")
+        if options.takesNotes {
+            items += item("square.and.pencil", .sun, tr("\"comprare il latte"), tr("Salva un appunto. Solo \" li mostra tutti"), "\"")
+            items += item("bell.fill", .coral, tr("\"chiamare Anna alle 18"), tr("Salva un appunto e te lo ricorda"), "\"")
+        }
+        items += item(
+            "folder", .sun, tr("!fattura"), options.findsFiles ? tr("Trova file e cartelle. Invio li mostra, \(options.openFileHotKey.displayText) li apre") : tr("Trova file e cartelle: attivali nelle Impostazioni"),
+            options.findsFiles ? "!" : nil
+        )
+        if options.startsTimers { items += item("timer", .coral, tr("timer 10 min tè"), tr("Avvia un timer. Solo timer li mostra tutti"), "timer" + " ") }
+        if options.calculates {
+            items += item("equal", .sun, tr("15% di 80"), tr("Calcola, anche √16 e 2^10. Invio copia"), tr("15% di 80"))
+            items += item("equal", .sun, tr("10 km in miglia"), tr("Converte le unità di misura"), tr("10 km in miglia"))
+        }
+        if let keyword = options.keywords.first {
+            items += item("text.magnifyingglass", .pink, "\(keyword.word) \(tr("gatti"))", tr("Cerca su \(keyword.title)"), keyword.word + " ")
+        }
+        return items
+    }
+}
+
 enum SearchResult: Identifiable, Equatable {
+    case guide(GuideItem)
     case site(text: String, keyword: SearchKeyword, url: URL)
     case calculation(Calculation)
     case conversion(UnitConversion)
@@ -97,6 +135,7 @@ enum SearchResult: Identifiable, Equatable {
 
     var id: String {
         switch self {
+        case .guide(let item): "guide-\(item.example)"
         case .site: "site"
         case .calculation, .conversion: "calculation"
         case .startTimer(let duration, _): "start-\(duration)"
@@ -116,7 +155,7 @@ enum SearchResult: Identifiable, Equatable {
     /// What the result opens: an app, a file, or a web page. The others do something else.
     var url: URL? {
         switch self {
-        case .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .shortcut: nil
+        case .guide, .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .shortcut: nil
         case .application(let application): application.url
         case .file(let file): file.url
         case .notesFolder(let url): url
@@ -135,7 +174,7 @@ enum SearchResult: Identifiable, Equatable {
     var isInFinder: Bool {
         switch self {
         case .application, .file: true
-        case .site, .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .notesFolder, .shortcut, .web: false
+        case .guide, .site, .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .notesFolder, .shortcut, .web: false
         }
     }
 }
@@ -165,6 +204,8 @@ final class WebSearchModel: ObservableObject {
     private static let usualDurations: [TimeInterval] = [5 * 60, 10 * 60, 25 * 60]
     /// The last ones: the others are found by their words, or in their folder.
     private static let mostNotes = 6
+    /// Alone, it lists what the capsule can do.
+    static let guideMark = "?"
     /// The room the capsule needs at its normal size.
     static let largestSize = size(rows: mostRows, scale: CapsuleScale())
 
@@ -187,6 +228,8 @@ final class WebSearchModel: ObservableObject {
     @Published var isCommandDown = false
     /// The note the user is writing, in place of the results.
     @Published var openNote: NoteEditorModel?
+    /// The file the user is looking at, in place of the results.
+    @Published private(set) var preview: FoundFile?
     @Published var query = "" {
         didSet {
             guard query != oldValue else { return }
@@ -251,7 +294,8 @@ final class WebSearchModel: ObservableObject {
 
     var size: CGSize { Self.size(rows: rows, scale: scale) }
     var largestSize: CGSize { Self.size(rows: Self.mostRows, scale: scale) }
-    var noteSize: CGSize { CGSize(width: scale(620), height: scale(500)) }
+    /// For a note, or the preview of a file.
+    var expandedSize: CGSize { CGSize(width: scale(620), height: scale(500)) }
 
     var selectionShowsInFinder: Bool { isCommandDown && selected?.isInFinder == true }
 
@@ -276,7 +320,20 @@ final class WebSearchModel: ObservableObject {
         guard !results.isEmpty else { return }
         hasMoved = true
         selection = (selection + offset + results.count) % results.count
+        // The other files can be looked at without going back.
+        if preview != nil, case .file(let file) = selected { preview = file }
     }
+
+    func show(_ file: FoundFile) {
+        selection = results.firstIndex(of: .file(file)) ?? selection
+        preview = file
+    }
+
+    func closePreview() {
+        preview = nil
+    }
+
+    var isExpanded: Bool { openNote != nil || preview != nil }
 
     // MARK: Files
 
@@ -332,7 +389,9 @@ final class WebSearchModel: ObservableObject {
     private func update(keeping id: String?) {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let web = engine.url(for: text).map { SearchResult.web(text: text, url: $0) }
-        if let noteText {
+        if text == Self.guideMark {
+            results = GuideItem.all(options, engine: engine).map(SearchResult.guide)
+        } else if let noteText {
             results = noteResults(for: noteText)
         } else if let site = site(for: text) {
             // The user said where to search: only the ordinary search is left as an alternative.
@@ -446,7 +505,9 @@ final class WebSearchCoordinator {
     private let timers: TimerCenter
     private let notes: NoteBook
     private let catalog: ApplicationCatalog
-    private let files = FileIndex()
+    /// To turn on something that the guide shows.
+    var openSettings: @MainActor () -> Void = {}
+    private let files: FileIndex
     private var updates: Set<AnyCancellable> = []
     private var removedReminders: [String: RunningTimer] = [:]
     /// What is in the open capsule.
@@ -464,7 +525,8 @@ final class WebSearchCoordinator {
         showInFinder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
         timers: TimerCenter,
         notes: NoteBook,
-        catalog: ApplicationCatalog
+        catalog: ApplicationCatalog,
+        files: FileIndex = FileIndex()
     ) {
         presenter = FloatingCapsulePresenter(pointerLocation: pointerLocation)
         self.engine = engine
@@ -475,6 +537,7 @@ final class WebSearchCoordinator {
         self.timers = timers
         self.notes = notes
         self.catalog = catalog
+        self.files = files
     }
 
     /// `text` is already written in the field when the capsule opens.
@@ -512,6 +575,13 @@ final class WebSearchCoordinator {
         let open: @MainActor (SearchResult, NSEvent.ModifierFlags) -> Void = { [weak self] result, modifiers in
             guard let self else { return }
             switch result {
+            case .guide(let item):
+                guard let text = item.text else {
+                    close()
+                    return openSettings()
+                }
+                model.query = text
+                return presenter.focusField()
             case .newNote(let text):
                 guard notes.add(text) != nil else { return model.show(.noteNotSaved) }
             case .newReminder(let text, let request):
@@ -524,6 +594,9 @@ final class WebSearchCoordinator {
                     if let reminder = name.flatMap({ removedReminders.removeValue(forKey: $0) }) { timers.putBack(reminder) }
                     return true
                 }
+            // A folder has nothing to look at: it opens in the Finder.
+            case .file(let file) where !modifiers.contains(.command) && !file.isFolder:
+                return model.show(file)
             case .note(let note, _) where !modifiers.contains(.command):
                 model.openNote = NoteEditorModel(note: notes.current(note) ?? note, notes: notes)
                 return
@@ -538,10 +611,14 @@ final class WebSearchCoordinator {
             case .note(let note, _): copy(note.text.trimmingCharacters(in: .newlines))
             case .shortcut(let shortcut): onRun(shortcut.id)
             // Return on a running timer only closes the capsule: removing it by mistake would be easy.
-            case .timer, .newNote, .newReminder, .restoreNote, .notesFolder, .site, .application, .file, .web: break
+            case .guide, .timer, .newNote, .newReminder, .restoreNote, .notesFolder, .site, .application, .file, .web: break
             }
             guard let url = result.url else { return }
             if modifiers.contains(.command), result.isInFinder { showInFinder(url) } else { onOpen(url) }
+        }
+        let openOutside: @MainActor (FoundFile) -> Void = { [weak self] file in
+            self?.close()
+            onOpen(file.url)
         }
         let remove: @MainActor (SearchResult) -> Void = { [weak self, timers, notes] result in
             switch result {
@@ -557,7 +634,7 @@ final class WebSearchCoordinator {
         }
         presenter.show(
             size: model.largestSize,
-            expandedSize: model.options.takesNotes ? model.noteSize : .zero,
+            expandedSize: model.options.takesNotes || model.options.findsFiles ? model.expandedSize : .zero,
             isPinned: { model.openNote != nil },
             onKeyDown: { [weak self] event in
                 guard model.openNote == nil else {
@@ -566,12 +643,25 @@ final class WebSearchCoordinator {
                     self?.leaveNote()
                     return true
                 }
+                if recordedHotKey(from: event) == model.options.openFileHotKey {
+                    guard case .file(let file) = model.selected else { return false }
+                    openOutside(file)
+                    return true
+                }
                 switch event.keyCode {
+                case 53 where model.preview != nil:
+                    self?.leavePreview()
+                case 49 where model.preview != nil, 116 where model.preview != nil, 121 where model.preview != nil:
+                    // Space and Page Down go on, Shift-Space and Page Up go back.
+                    self?.presenter.scrollPage(isUp: event.keyCode == 116 || event.modifierFlags.contains(.shift))
                 case 51 where event.modifierFlags.contains(.command):
                     guard let result = model.selected, result.isRemovable else { return false }
                     remove(result)
                 case 125: model.moveSelection(by: 1)
                 case 126: model.moveSelection(by: -1)
+                // Pressed twice by mistake, it must not open what the user is only looking at.
+                case 36 where model.preview != nil && !event.modifierFlags.contains(.command): break
+                case 76 where model.preview != nil && !event.modifierFlags.contains(.command): break
                 case 36, 76: if let result = model.selected { open(result, event.modifierFlags) }
                 default: return false
                 }
@@ -582,12 +672,44 @@ final class WebSearchCoordinator {
             content: { places in
                 WebSearchView(
                     model: model, places: places, remove: remove, leaveNote: { [weak self] in self?.leaveNote() },
-                    removeReminder: { [timers] in timers.takeReminder(of: $0.name) }
+                    removeReminder: { [timers] in timers.takeReminder(of: $0.name) },
+                    exportNote: { [weak self] in self?.exportNote() },
+                    leavePreview: { [weak self] in self?.leavePreview() },
+                    openOutside: openOutside
                 ) {
                     open($0, NSEvent.modifierFlags)
                 }
             }
         )
+    }
+
+    private func leavePreview() {
+        guard model?.preview != nil else { return }
+        model?.closePreview()
+        presenter.focusField()
+    }
+
+    /// Asks where to put the note as a PDF, then shows it in the Finder.
+    private func exportNote() {
+        guard let note = model?.openNote else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = note.title.replacingOccurrences(of: "/", with: "-") + ".pdf"
+        // Above the capsule, which stays open.
+        panel.level = .modalPanel
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        panel.begin { [weak self, notes, showInFinder] answer in
+            MainActor.assumeIsolated {
+                guard answer == .OK, let url = panel.url else { return }
+                do {
+                    try NotePDF.write(note.text, pictures: notes, to: url)
+                    showInFinder(url)
+                } catch {
+                    note.showExportProblem()
+                }
+                self?.presenter.takeKeyboard()
+            }
+        }
     }
 
     /// Goes back to the list, which is as it was before.
@@ -638,6 +760,9 @@ struct WebSearchView: View {
     var remove: (SearchResult) -> Void = { _ in }
     var leaveNote: () -> Void = {}
     var removeReminder: (QuickNote) -> Void = { _ in }
+    var exportNote: () -> Void = {}
+    var leavePreview: () -> Void = {}
+    var openOutside: (FoundFile) -> Void = { _ in }
     let open: (SearchResult) -> Void
 
     private var scale: CapsuleScale { model.scale }
@@ -650,7 +775,13 @@ struct WebSearchView: View {
             if let note = model.openNote {
                 NoteEditorView(
                     model: note, reminder: model.reminders[note.note.name], leadingInset: leadingInset,
-                    back: leaveNote, removeReminder: { removeReminder(note.note) }
+                    back: leaveNote, removeReminder: { removeReminder(note.note) }, export: exportNote
+                )
+                    .frame(width: places.expandedSize.width, height: places.expandedSize.height)
+            } else if let file = model.preview {
+                FilePreviewView(
+                    file: file, openKeys: model.options.openFileHotKey.displayText, leadingInset: leadingInset,
+                    back: leavePreview, open: { openOutside(file) }
                 )
                     .frame(width: places.expandedSize.width, height: places.expandedSize.height)
             } else {
@@ -658,9 +789,9 @@ struct WebSearchView: View {
             }
         }
         .modifier(FloatingSearchSurface(
-            size: model.openNote == nil ? model.size : places.expandedSize,
-            place: model.openNote == nil ? places.normal : places.expanded,
-            isExpanded: model.openNote != nil
+            size: model.isExpanded ? places.expandedSize : model.size,
+            place: model.isExpanded ? places.expanded : places.normal,
+            isExpanded: model.isExpanded
         ))
         .environment(\.capsuleScale, scale)
     }
@@ -702,19 +833,10 @@ struct WebSearchView: View {
         }
     }
 
-    private var placeholder: String {
-        switch (model.options.findsFiles, model.options.takesNotes) {
-        case (true, true): tr("Cerca, ! per i file, \" per gli appunti")
-        case (true, false): tr("Cerca, o scrivi ! per i file")
-        case (false, true): tr("Cerca, o scrivi \" per gli appunti")
-        case (false, false): tr("Cerca app o su \(model.engine.title)…")
-        }
-    }
-
     private var field: some View {
         FloatingSearchField(
             label: tr("Cerca app o sul web"),
-            placeholder: placeholder,
+            placeholder: tr("Cerca, o scrivi ? per la guida"),
             systemImage: model.isAboutNotes ? "square.and.pencil" : model.fileQuery == nil ? "magnifyingglass" : "folder",
             text: $model.query
         )
@@ -745,6 +867,9 @@ private struct SearchResultRow: View {
         Button(action: open) {
             HStack(spacing: scale(10)) {
                 switch result {
+                case .guide(let item):
+                    CapsuleChip(systemImage: item.systemImage, color: item.color, isSelected: isSelected)
+                    CapsuleLabel(title: item.example, detail: item.detail)
                 case .site(let text, let keyword, _):
                     CapsuleChip(systemImage: "magnifyingglass", color: .pink, isSelected: isSelected)
                     CapsuleLabel(title: text)
@@ -833,22 +958,26 @@ private struct SearchResultRow: View {
         .buttonStyle(.plain)
         .overlay(alignment: .trailing) {
             if let removal {
-                Button(action: remove) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: scale.font(10), weight: .bold))
-                        .foregroundStyle(.white.opacity(0.86))
-                        .frame(width: scale(24), height: scale(24))
-                        .background(.white.opacity(0.1), in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, scale(10))
-                .help(removal.help)
-                .accessibilityLabel(removal.label)
+                roundButton("xmark", help: removal.help, label: removal.label, action: remove)
             }
         }
         .onHover { hover.isInside = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func roundButton(_ systemImage: String, help: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: scale.font(10), weight: .bold))
+                .foregroundStyle(.white.opacity(0.86))
+                .frame(width: scale(24), height: scale(24))
+                .background(.white.opacity(0.1), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, scale(10))
+        .help(help)
+        .accessibilityLabel(label)
     }
 
     private var removal: (help: String, label: String)? {

@@ -77,6 +77,10 @@ Press `⌘⇧Space` in any app to open the quick search at the pointer. Type par
 
 ### Magic search
 
+Type `?` to see everything it can do, with an example for each thing. Press `Return` on one to start writing it.
+
+<img src="docs/images/guide.webp" width="830" alt="The search capsule with a question mark, which lists eight things it can do, and the capsule grown to show a PDF">
+
 <img src="docs/images/search.webp" width="830" alt="The search capsule with the text cal, two matching apps, and a web search">
 
 Type a few letters to see up to five matching apps and shortcuts, followed by a web search. Apps are found in every language you use on your Mac, and system apps such as the Finder are included.
@@ -119,11 +123,17 @@ You write in Markdown and see how it looks: `# ` becomes a title, `- ` a list, `
 
 There is nothing to save: it happens by itself. An open note stays over the other apps while you look at them, and `Esc` brings back the list as it was.
 
+**Pictures.** Drag a picture into an open note, or paste it with `⌘V`, also one of the screen you have just copied. It is copied in the `images` folder beside the notes, and written in the note as Markdown does, so other apps see it too. Put the cursor after a picture and press Delete to remove it from the note.
+
+**PDF.** The arrow at the top of an open note saves it as a PDF, with the same look in black on white, pictures included.
+
 Each note is a Markdown file (`.md`), which you can also open with other apps. In Settings you can choose the folder, for example one that syncs with your phone or that you use with another notes app. If you close the quotation marks, as in `"exact words"`, it is still a web search.
 
 **Reminders.** Write when in a note, such as `"call Anna at 6 pm`, `"dentist on Monday at 10`, `"visit January 5 at 9 am`, or `"cake in 20 minutes`, and press `Return`: the note is saved, and at that time the app rings and shows it at the top of the screen, where you can stop it or ask for 10 more minutes. The row says the day and the hour it understood; the one below saves the note alone. You can write it in English, Italian, or Spanish, whatever the language of the app. The notes that are about to ring come first in the list, and an open note shows its reminder, with a ✕ to remove it.
 
 **Files and folders.** Turn them on in Settings, then start with `!` to look only for files: `!report july` finds `Report_2026_July.pdf`. The search covers your whole home folder, and any part of the name is enough. Add the name of a folder to narrow it down, such as `!readme website`. The capsule shows up to eight files, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
+
+Press `Return` or click a file to look at it without opening it: the capsule grows and shows it. Scroll, or press Space and `⇧Space`, to see all of a long one, and use `↑` and `↓` for the other files. `⌘L` opens the file in its app (you can choose another hotkey in Settings), `⌘Return` shows it in the Finder, and `Esc` goes back to the list. Folders open in the Finder.
 
 ### Convert files
 
@@ -163,7 +173,7 @@ Press `⌘,` to open them. They have four pages:
 | --- | --- |
 | **General** | The Dock icon, opening at login, the hotkey that hides an app, the language, and your shortcuts in a JSON file, to export or import without replacing the ones you have |
 | **Appearance** | The colors (all dark at first, colorful icons only, or colorful windows), the animations, one size for the search, Terminal, and conversion, from 80% to 200%, and whether the conversion menu stays open |
-| **Search** | The quick search hotkey, the search engine, what the search finds, the sound of the timers and reminders, the folder of the notes, and the keywords |
+| **Search** | The quick search hotkey, the search engine, what the search finds, the hotkey that opens a file in its app, the sound of the timers and reminders, the folder of the notes, and the keywords |
 | **Updates** | How often to look for a new version, and the button to install it |
 
 ### Colors and animations

@@ -95,6 +95,14 @@ final class FloatingCapsulePresenter {
         window?.makeKey()
     }
 
+    /// Moves the file the user is looking at.
+    func scrollPage(isUp: Bool) {
+        func content(in view: NSView) -> FileContentView? {
+            view as? FileContentView ?? view.subviews.lazy.compactMap(content(in:)).first
+        }
+        window?.contentView.flatMap(content(in:))?.scrollPage(isUp: isUp)
+    }
+
     /// Goes back to the field, with the cursor after its text.
     func focusField() {
         window?.focusTextField()

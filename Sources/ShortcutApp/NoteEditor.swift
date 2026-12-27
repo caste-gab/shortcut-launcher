@@ -9,6 +9,7 @@ final class NoteEditorModel: ObservableObject {
         case saved, changed, failed
         /// The user wants to leave a note that cannot be saved: the next time it is left as it is.
         case leaving
+        case notExported
     }
 
     @Published private(set) var state = State.saved
@@ -16,7 +17,7 @@ final class NoteEditorModel: ObservableObject {
         didSet { if text != oldValue { textChanged() } }
     }
     private(set) var note: QuickNote
-    private let notes: NoteBook
+    let notes: NoteBook
     private let delay: Duration
     private var saving: Task<Void, Never>?
 
@@ -55,6 +56,10 @@ final class NoteEditorModel: ObservableObject {
         return true
     }
 
+    func showExportProblem() {
+        state = .notExported
+    }
+
     /// Saves, and removes a note left without words. False when it cannot be saved, the first time.
     func leave() -> Bool {
         if state == .leaving { return true }
@@ -82,6 +87,7 @@ private struct MarkdownEditor: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let text = MarkdownTextView()
+        text.pictures = model.notes
         text.delegate = context.coordinator
         text.setAccessibilityLabel(tr("Testo dell’appunto"))
         text.textContainerInset = CGSize(width: look.scale(18), height: look.scale(8))
@@ -127,6 +133,7 @@ struct NoteEditorView: View {
     let leadingInset: CGFloat
     let back: () -> Void
     var removeReminder: () -> Void = {}
+    var export: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -142,7 +149,7 @@ struct NoteEditorView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(status)
                     .font(.system(size: scale.font(11)))
-                    .foregroundStyle([.failed, .leaving].contains(model.state) ? CapsuleStyle.warning : CapsuleStyle.secondaryText)
+                    .foregroundStyle([.failed, .leaving, .notExported].contains(model.state) ? CapsuleStyle.warning : CapsuleStyle.secondaryText)
                     .lineLimit(1)
                     .fixedSize()
                 if let reminder {
@@ -158,8 +165,11 @@ struct NoteEditorView: View {
                     .help(tr("Togli il promemoria"))
                     .accessibilityLabel(tr("Togli il promemoria di \(shortDate(reminder))"))
                 }
-                CapsuleKeys(text: "esc")
-                    .accessibilityHidden(true)
+                Button(action: export) { Image(systemName: "arrow.down.doc") }
+                    .buttonStyle(CapsuleButtonStyle(isRound: true))
+                    .help(tr("Esporta in PDF"))
+                    .accessibilityLabel(tr("Esporta in PDF"))
+                EscButton(help: tr("Torna agli appunti"), action: back)
             }
             .padding(.leading, leadingInset)
             .padding(.trailing, scale(12))
@@ -177,6 +187,7 @@ struct NoteEditorView: View {
         case .changed: tr("Salvo…")
         case .failed: tr("Non riesco a salvare")
         case .leaving: tr("Non salvato: Esc di nuovo per uscire")
+        case .notExported: tr("Non riesco a creare il PDF")
         }
     }
 }

@@ -35,7 +35,12 @@ func capsuleFrame(in panel: NSPanel, size: CGFloat = 1) -> CGRect {
     view.cacheDisplay(in: view.bounds, to: image)
     let scale = CGFloat(image.pixelsWide) / view.bounds.width
     func isCapsule(_ x: Int, _ y: Int) -> Bool { (image.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.6 }
-    let (middle, line) = (image.pixelsWide / 2, Int((TerminalCapsuleMetrics.shadowMargin + size * CapsuleStyle.height / 2) * scale))
+    // The window also has room for a larger capsule: this one can be anywhere in it.
+    let found = stride(from: 0, to: image.pixelsHigh, by: 6).lazy.flatMap { y in stride(from: 0, to: image.pixelsWide, by: 6).lazy.map { (x: $0, y: y) } }
+        .first { isCapsule($0.x, $0.y) }!
+    let line = found.y + Int(size * CapsuleStyle.height / 2 * scale)
+    let across = (0..<image.pixelsWide).filter { isCapsule($0, line) }
+    let middle = (across.first! + across.last!) / 2
     let columns = (0..<image.pixelsWide).filter { isCapsule($0, line) }
     let rows = (0..<image.pixelsHigh).filter { isCapsule(middle, $0) }
     let size = CGSize(width: CGFloat(columns.last! - columns.first! + 1) / scale, height: CGFloat(rows.last! - rows.first! + 1) / scale)

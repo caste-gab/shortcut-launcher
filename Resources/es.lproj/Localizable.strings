@@ -1,3 +1,9 @@
+"%@ serve già alla capsula. Scegli un’altra combinazione." = "%@ ya se usa en la cápsula. Elige otra combinación.";
+"15% di 80" = "15% de 80";
+"10 km in miglia" = "10 km en millas";
+"\"comprare il latte" = "\"comprar leche";
+"\"chiamare Anna alle 18" = "\"llamar a Ana a las 18";
+"!fattura" = "!factura";
 "… e %lld altri comandi Terminale." = "… y más comandos de Terminal: %lld.";
 "%@ avvia già «%@». Scegli un’altra combinazione." = "%@ ya abre «%@». Elige otra combinación.";
 "%lld file selezionati" = "%lld archivos seleccionados";
@@ -31,9 +37,11 @@
 "Apri file/cartella" = "Abrir archivo/carpeta";
 "Apri file/cartella · %@" = "Abrir archivo/carpeta · %@";
 "Apri insieme · %@" = "Abrir a la vez · %@";
+"Apri nella sua app %@" = "Abrir en su app %@";
 "Apri più cose" = "Abrir varias cosas";
 "Apri Shortcut Launcher" = "Abrir Shortcut Launcher";
 "Apri sito · %@" = "Abrir sitio · %@";
+"Apri un file nella sua app" = "Abrir un archivo en su app";
 "Apri un sito web" = "Abrir un sitio web";
 "Apri un’app" = "Abrir una app";
 "Arriva una notifica quando c’è una nuova versione." = "Recibes una notificación cuando hay una versión nueva.";
@@ -44,7 +52,9 @@
 "Autorizza l’app in Impostazioni di Sistema → Generali → Elementi login." = "Autoriza la app en Ajustes del Sistema → General → Ítems de inicio.";
 "Avvia al login" = "Abrir al iniciar sesión";
 "Avvia timer" = "Iniciar temporizador";
+"Avvia un timer. Solo timer li mostra tutti" = "Inicia un temporizador. Solo timer los muestra";
 "Azione" = "Acción";
+"Calcola, anche √16 e 2^10. Invio copia" = "Calcula, también √16 y 2^10. Intro copia";
 "Calcoli e unità di misura" = "Cálculos y unidades";
 "Cambia la combinazione di tasti" = "Cambiar la combinación de teclas";
 "Cancella la ricerca" = "Borrar la búsqueda";
@@ -53,16 +63,13 @@
 "Cartella degli appunti" = "Carpeta de las notas";
 "Cartella utente" = "Carpeta de usuario";
 "Cerca %@ nel sito, poi copia qui l’indirizzo della pagina dei risultati." = "Busca %@ en el sitio web y copia aquí la dirección de la página de resultados.";
-"Cerca app o su %@…" = "Buscar apps o en %@…";
 "Cerca app o sul web" = "Buscar apps o en la web";
 "Cerca e avvia una shortcut" = "Buscar y abrir un atajo";
 "Cerca in un sito" = "Buscar en un sitio web";
 "Cerca shortcut" = "Buscar atajos";
 "Cerca shortcut…" = "Buscar atajos…";
 "Cerca su %@" = "Buscar en %@";
-"Cerca, ! per i file, \" per gli appunti" = "Busca, ! archivos, \" notas";
-"Cerca, o scrivi ! per i file" = "Busca, o escribe ! para archivos";
-"Cerca, o scrivi \" per gli appunti" = "Busca, o escribe \" para notas";
+"Cerca, o scrivi ? per la guida" = "Busca, o escribe ? para la guía";
 "Cerco i formati disponibili…" = "Buscando formatos disponibles…";
 "Cerco nella tua cartella utente…" = "Buscando en tu carpeta de usuario…";
 "Chiudi (Esc)" = "Cerrar (Esc)";
@@ -80,6 +87,7 @@
 "Conversione annullata dopo %lld di %lld file." = "Conversión cancelada después de %lld de %lld archivos.";
 "Conversione annullata." = "Conversión cancelada.";
 "Conversione file %lld di %lld…" = "Convirtiendo archivo %lld de %lld…";
+"Converte le unità di misura" = "Convierte unidades";
 "Converti" = "Convertir";
 "Converti file" = "Convertir archivos";
 "Converti in %@" = "Convertir a %@";
@@ -108,6 +116,7 @@
 "Esegue questa shortcut" = "Ejecuta este atajo";
 "Esegui (Invio)" = "Ejecutar (Intro)";
 "Esegui comando" = "Ejecutar comando";
+"Esporta in PDF" = "Exportar como PDF";
 "Esporta…" = "Exportar…";
 "Esporta shortcut" = "Exportar atajos";
 "Esportazione non riuscita" = "No se pudo exportar";
@@ -119,6 +128,7 @@
 "File sorgente %@" = "Archivo de origen %@";
 "Finestra" = "Ventana";
 "Finestre a colori" = "Ventanas de colores";
+"gatti" = "gatos";
 "Generali" = "General";
 "giorni" = "días";
 "giorno" = "día";
@@ -155,6 +165,7 @@
 "Interrompi comando" = "Detener comando";
 "Interrompi il comando ⌘." = "Detener el comando ⌘.";
 "Interruzione in corso…" = "Deteniendo…";
+"Invio mostra il file nella capsula. Questa combinazione lo apre fuori." = "Intro muestra el archivo en la cápsula. Esta combinación lo abre fuera.";
 "L'azione o il contenuto inserito non è valido." = "La acción o el contenido introducido no es válido.";
 "La capsula ti chiederà il comando quando attivi la shortcut." = "La cápsula te pedirá el comando cuando uses el atajo.";
 "La conversione non ha prodotto un file." = "La conversión no ha generado ningún archivo.";
@@ -201,6 +212,7 @@
 "Non hai ancora creato shortcut" = "Aún no has creado atajos";
 "Non posso sostituire l’app in questa cartella. Spostala in Applicazioni, riaprila e riprova." = "No se puede sustituir la app en esta carpeta. Muévela a Aplicaciones, vuelve a abrirla e inténtalo de nuevo.";
 "Non riesco a controllare gli aggiornamenti. Verifica la connessione e riprova." = "No se pudieron buscar actualizaciones. Comprueba la conexión e inténtalo de nuevo.";
+"Non riesco a creare il PDF" = "No se puede crear el PDF";
 "Non riesco a leggere %@." = "No puedo leer %@.";
 "Non riesco a leggere le shortcut salvate: %@" = "No se pudieron leer los atajos guardados: %@";
 "Non riesco a salvare" = "No se puede guardar";
@@ -250,6 +262,8 @@
 "Rimpicciolisci a %lld pixel" = "Reducir a %lld píxeles";
 "Ripeti" = "Rehacer";
 "Salva" = "Guardar";
+"Salva un appunto e te lo ricorda" = "Guarda una nota y te la recuerda";
+"Salva un appunto. Solo \" li mostra tutti" = "Guarda una nota. Solo \" las muestra";
 "Salvato" = "Guardada";
 "Salvato come %@" = "Guardado como %@";
 "Salvo…" = "Guardando…";
@@ -287,6 +301,7 @@
 "Testo dell’appunto" = "Texto de la nota";
 "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare." = "Mantén ⌘ ⌥ ⌃ ⇧ (una o más) y pulsa una tecla. Esc: cancelar.";
 "Timer" = "Temporizador";
+"timer 10 min tè" = "timer 10 min té";
 "Timer attivi: %lld" = "Temporizadores activos: %lld";
 "Timer nella ricerca magica" = "Temporizadores en la búsqueda mágica";
 "Tipo di azione" = "Tipo de acción";
@@ -298,7 +313,11 @@
 "Togli l’appunto ⌘⌫" = "Quitar la nota ⌘⌫";
 "Tolto: rimettilo" = "Quitada: volver a ponerla";
 "Torna agli appunti" = "Volver a las notas";
+"Torna ai risultati" = "Volver a los resultados";
 "Tra 10 min" = "En 10 min";
+"Trova app e shortcut, o cerca su %@" = "Encuentra apps y atajos, o busca en %@";
+"Trova file e cartelle. Invio li mostra, %@ li apre" = "Encuentra archivos. Intro los muestra, %@ los abre";
+"Trova file e cartelle: attivali nelle Impostazioni" = "Encuentra archivos: actívalo en Ajustes";
 "Tutti gli appunti" = "Todas las notas";
 "Unisci in un PDF" = "Unir en un PDF";
 "Vale per la ricerca, il Terminale e la conversione. Sposta il cursore per vedere un’anteprima." = "Se aplica a la búsqueda, al Terminal y a la conversión. Mueve el control para ver una vista previa.";

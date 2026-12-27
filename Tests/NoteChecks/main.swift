@@ -1,5 +1,7 @@
 import AppKit
 import ShortcutCore
+import PDFKit
+import Quartz
 import SwiftUI
 
 func check(_ condition: @autoclosure () throws -> Bool, _ message: String) rethrows {
@@ -42,12 +44,12 @@ func checkRequests() {
 
 func checkTitles() {
     let texts = [
-        "comprare il latte\n", "\n\n# Spesa\n- [ ] pane\n- [x] latte\n", "- [ ] **pane** e `burro`\n", "> citazione\n\n1. primo", "## \n", "Riga con # e - dentro\naltro *testo*"
+        "comprare il latte\n", "\n\n# Spesa\n- [ ] pane\n- [x] latte\n", "- [ ] **pane** e `burro`\n", "> citazione\n\n1. primo", "## \n", "Riga con # e - dentro\naltro *testo*", "![gatto](images/g.png)\nvedi [sito](https://example.com)"
     ]
     let notes = texts.map { QuickNote(name: "Il file.md", text: $0, date: Date()) }
     check(
         notes.map { [$0.title, $0.detail ?? "nil"] } == [
-            ["comprare il latte", "nil"], ["Spesa", "pane"], ["pane e burro", "nil"], ["citazione", "primo"], ["Il file", "nil"], ["Riga con # e - dentro", "altro testo"]
+            ["comprare il latte", "nil"], ["Spesa", "pane"], ["pane e burro", "nil"], ["citazione", "primo"], ["Il file", "nil"], ["Riga con # e - dentro", "altro testo"], ["vedi sito", "nil"]
         ],
         "a note is listed by its first two lines, without the marks of Markdown"
     )
@@ -104,6 +106,26 @@ func checkFolder() throws {
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("vero.md"))
     _ = try other.save("cambiato", as: QuickNote(name: "link.md", text: "vero", date: Date()))
     check(content(root.appendingPathComponent("vero.md")) == "cambiato" && (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil, "a link stays a link")
+}
+
+/// A picture of one color.
+func picture(_ width: Int, _ height: Int) -> Data {
+    let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    for x in 0..<width { for y in 0..<height { image.setColor(NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1), atX: x, y: y) } }
+    return image.representation(using: .png, properties: [:])!
+}
+
+func checkPictures() throws {
+    let folder = NoteFolder(url: root.appendingPathComponent("pictures", isDirectory: true))
+    let source = root.appendingPathComponent("La mia (foto) è qui.PNG")
+    try picture(4, 4).write(to: source)
+    let first = try folder.addPicture(from: source), second = try folder.addPicture(from: source)
+    check(first == "images/La-mia-foto-e-qui.png" && second == "images/La-mia-foto-e-qui-2.png", "a picture is copied beside the notes, with a name that Markdown can read \(first)")
+    try check(Data(contentsOf: folder.url.appendingPathComponent(first)) == Data(contentsOf: source), "as it is")
+    let pasted = try folder.addPicture(png: picture(4, 4))
+    check(pasted.hasPrefix("images/image-") && pasted.hasSuffix(".png") && FileManager.default.fileExists(atPath: folder.url.appendingPathComponent(pasted).path), "also one that was only copied")
+    try folder.add("uno")
+    try check(folder.notes().count == 1, "the folder of the pictures is not a note")
 }
 
 @MainActor var trash: [URL] = []
@@ -205,6 +227,9 @@ func checkMarkdown() {
         "quote: ‹> ›detto", "link(\"https://example.com\"): ‹[›sito‹](https://example.com)›", "link(\"https://example.com/a_b_c\"): https://example.com/a_b_c"
     ], "quotes and links")
     expect("👨‍👩‍👧 **è** ok\r\n# Tè", ["bold: ‹**›è‹**›", "heading(1): ‹# ›Tè"], "characters of any length do not move the styles")
+    expect("![gatto](images/g.png)\nun ![x](images/g.png) qui\n![web](https://example.com/a.png)", [
+        "image(\"images/g.png\"): ‹![gatto](images/g.png)›", "link(\"images/g.png\"): ‹[›x‹](images/g.png)›", "link(\"https://example.com/a.png\"): ‹[›web‹](https://example.com/a.png)›"
+    ], "a picture has a line of its own, and those of the web are only links")
     let long = String(repeating: "- [ ] **a** _b_ `c` ~~d~~ [e](https://f)\n", count: 2_000)
     let start = Date()
     _ = markdownSpans(in: long)
@@ -226,6 +251,7 @@ func describe(_ results: [SearchResult]) -> [String] {
         case .newReminder(_, let request): "remind \(request.title)"
         case .restoreNote(let note): "back \(note.title)"
         case .notesFolder: "folder"
+        case .guide(let item): "\(item.example)|\(item.text ?? "settings")"
         case .application(let application): "app \(application.name)"
         case .shortcut(let shortcut): "shortcut \(shortcut.name)"
         case .site: "site"
@@ -286,6 +312,37 @@ func checkSearch() {
     check(model.results.isEmpty && model.message == .noteNotSaved && model.query == "\"", "a problem is said without losing the text")
     model.query = "\"x"
     check(model.message == nil && describe(model.results).first == "+x", "and writing again tries again")
+
+    let guide = WebSearchModel(engine: .google, applications: [app], options: SearchOptions(calculates: true, startsTimers: true, takesNotes: true, findsFiles: true, keywords: SearchKeyword.starters))
+    guide.query = "?"
+    check(
+        describe(guide.results) == ["cal|", "\"comprare il latte|\"", "\"chiamare Anna alle 18|\"", "!fattura|!", "timer 10 min tè|timer ", "15% di 80|15% di 80", "10 km in miglia|10 km in miglia", "yt gatti|yt "],
+        "the question mark lists what the capsule can do \(describe(guide.results))"
+    )
+    // Each example has to do what it says.
+    let kinds = guide.results.map { result -> String in
+        guard case .guide(let item) = result else { return "" }
+        guide.query = item.example
+        defer { guide.query = "?" }
+        return switch guide.results.first {
+        case .newNote: "note"
+        case .newReminder: "reminder"
+        case .startTimer: "timer"
+        case .calculation: "calculation"
+        case .conversion: "conversion"
+        case .site: "site"
+        case nil: "files"
+        default: "search"
+        }
+    }
+    check(kinds == ["search", "note", "reminder", "files", "timer", "calculation", "conversion", "site"], "and every example works \(kinds)")
+    guard case .guide(let filesItem) = guide.results[3] else { fatalError("FAIL: the files are in the guide") }
+    check(filesItem.detail.contains("⌘ L"), "the guide says the hotkey that opens a file \(filesItem.detail)")
+    guide.query = "??"
+    check(describe(guide.results) == ["web"], "other questions are ordinary searches")
+    let plain = WebSearchModel(engine: .google, applications: [], options: SearchOptions())
+    plain.query = "?"
+    check(describe(plain.results) == ["cal|", "!fattura|settings"], "what is off is not there, and the files say where to turn them on")
 
     let off = WebSearchModel(engine: .google, applications: [], options: SearchOptions())
     off.query = "\"pane"
@@ -359,6 +416,127 @@ func checkStyles() {
     for _ in 1...10 { view.insertText("a", replacementRange: view.selectedRange()) }
     let time = Int(Date().timeIntervalSince(start) * 100)
     check(time < 100, "writing in a long note is quick (\(time) ms for each letter)")
+}
+
+@MainActor
+func checkEditorPictures() throws {
+    let notes = try book("editor pictures")
+    let view = MarkdownTextView()
+    view.pictures = notes
+    view.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
+    let board = NSPasteboard(name: NSPasteboard.Name("NoteChecks-\(UUID().uuidString)"))
+    defer { board.releaseGlobally() }
+    let file = root.appendingPathComponent("gatto.png")
+    try picture(800, 400).write(to: file)
+
+    view.show("prima")
+    board.clearContents()
+    board.writeObjects([file as NSURL])
+    check(view.insertPictures(from: board) && view.string == "prima\n![gatto](images/gatto.png)\n" && view.shownText == "prima\n\n", "a file is seen as a picture on a line of its own")
+    let line = view.layoutManager!.lineFragmentRect(forGlyphAt: view.layoutManager!.glyphIndexForCharacter(at: 8), effectiveRange: nil)
+    check(abs(line.height - 208) < 14, "as large as the note is wide \(line.height)")
+    view.insertText("dopo", replacementRange: view.selectedRange())
+    check(view.string.hasSuffix(".png)\ndopo"), "and the user goes on writing under it")
+
+    board.clearContents()
+    board.setData(picture(20, 20), forType: .png)
+    view.show("")
+    check(view.insertPictures(from: board) && view.string.hasPrefix("![image](images/image-"), "a copied picture can be pasted")
+    board.setString("testo", forType: .string)
+    check(!view.insertPictures(from: board), "but text is pasted as text")
+    board.clearContents()
+    let other = root.appendingPathComponent("testo.txt")
+    try Data("a".utf8).write(to: other)
+    board.writeObjects([other as NSURL])
+    check(!view.insertPictures(from: board), "and the other files are left alone")
+
+    view.show("a\n![gatto](images/gatto.png)\nb")
+    view.setSelectedRange(NSRange(location: 5, length: 0))
+    check(view.selectedRange().location == 28, "the cursor does not enter the text of a picture")
+    view.deleteBackward(nil)
+    check(view.string == "a\n\nb", "deleting there removes it")
+    view.show("![manca](images/non-c-e.png)")
+    check(view.shownText == view.string, "a picture that is not there shows its text")
+}
+
+@MainActor
+func checkPDF() throws {
+    let notes = try book("pdf")
+    let file = root.appendingPathComponent("grande.png")
+    try picture(600, 600).write(to: file)
+    let path = notes.addPicture(.file(file))!
+    let text = "# Titolo **grasso**\n- [x] fatto\n- [ ] da fare\n\n![foto](\(path))\n" + (1...80).map { "Riga numero \($0)" }.joined(separator: "\n")
+    let url = root.appendingPathComponent("nota.pdf")
+    try NotePDF.write(text, pictures: notes, to: url)
+    let document = PDFDocument(url: url)
+    let pages = (0..<(document?.pageCount ?? 0)).map { document!.page(at: $0)!.string ?? "" }
+    check(pages.count >= 3 && pages[0].contains("Titolo grasso") && !pages.joined().contains("#") && !pages.joined().contains("**"), "a note becomes a PDF with its look, without marks \(pages.count)")
+    check((1...80).allSatisfy { number in pages.contains { $0.contains("Riga numero \(number)\n") || $0.hasSuffix("Riga numero \(number)") } }, "every line is on a page")
+    let attributes = document!.documentAttributes ?? [:]
+    check(attributes[PDFDocumentAttribute.authorAttribute] == nil && !attributes.values.contains { "\($0)".contains(NSUserName()) || "\($0)".contains(NSFullUserName()) }, "and nothing about the user \(attributes.keys)")
+    let page = document!.page(at: 0)!
+    let image = page.thumbnail(of: CGSize(width: 300, height: 424), for: .mediaBox)
+    let bitmap = NSBitmapImageRep(data: image.tiffRepresentation!)!
+    let colors = stride(from: 0, to: bitmap.pixelsHigh, by: 4).map { bitmap.colorAt(x: bitmap.pixelsWide / 2, y: $0)!.usingColorSpace(.sRGB)! }
+    check(colors[0].brightnessComponent > 0.95 && colors.contains { $0.redComponent > 0.8 && $0.greenComponent < 0.35 }, "on white paper, with its picture")
+}
+
+@MainActor
+func checkFilePreviews() throws {
+    func pause(_ milliseconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(milliseconds / 1_000)) }
+    let folder = root.appendingPathComponent("previews", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    func pdf(_ name: String, height: CGFloat, pages: Int) -> URL {
+        let url = folder.appendingPathComponent(name)
+        var box = CGRect(x: 0, y: 0, width: 600, height: height)
+        let context = CGContext(url as CFURL, mediaBox: &box, nil)!
+        for _ in 0..<pages { context.beginPDFPage(nil); context.fill(CGRect(x: 50, y: 50, width: 100, height: 100)); context.endPDFPage() }
+        context.closePDF()
+        return url
+    }
+    let view = FileContentView(frame: CGRect(x: 0, y: 0, width: 600, height: 440))
+    let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    /// How much of the file is above what is seen, from 0 to 1, and how many times the capsule it is tall.
+    func state() -> (place: CGFloat, height: CGFloat) {
+        let scroll = FileContentView.scrollView(in: view)!, seen = scroll.documentVisibleRect, all = scroll.documentView!.bounds
+        let above = scroll.documentView!.isFlipped ? seen.minY - all.minY : all.maxY - seen.maxY
+        return (above / max(1, all.height - seen.height), all.height / seen.height)
+    }
+    func wheel(_ lines: Int32) {
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0)!
+        FileContentView.scrollView(in: view)!.scrollWheel(with: NSEvent(cgEvent: event)!)
+    }
+
+    for (name, url) in [("a very tall page", pdf("alto.pdf", height: 4_000, pages: 1)), ("many pages", pdf("pagine.pdf", height: 800, pages: 6))] {
+        view.show(url)
+        pause(200)
+        check(state().place < 0.02 && state().height > 5, "a PDF with \(name) starts from its top, as wide as the capsule \(state())")
+        check(FileContentView.scrollView(in: view)!.documentVisibleRect.width == view.bounds.width, "from one side to the other")
+        wheel(-300)
+        pause(100)
+        check(state().place > 0.02, "it scrolls with the pointer \(state().place)")
+        var steps = 0
+        while view.scrollPage(isUp: false), steps < 30 { steps += 1; pause(260) }
+        check(state().place > 0.98 && steps > 2 && steps < 30, "and with the keys, to its end \(state().place) \(steps)")
+        view.scrollPage(isUp: true)
+        pause(260)
+        check(state().place < 0.98, "and back")
+    }
+    let tall = folder.appendingPathComponent("alta.png"), wide = folder.appendingPathComponent("larga.png")
+    try picture(300, 3_000).write(to: tall)
+    try picture(900, 300).write(to: wide)
+    view.show(tall)
+    pause(400)
+    check(state().height > 5 && state().place < 0.02 && view.scrollPage(isUp: false), "a tall picture scrolls too \(state())")
+    view.show(wide)
+    pause(400)
+    check(abs(state().height - 1) < 0.01 && !view.scrollPage(isUp: false), "one that fits is seen whole")
+    view.show(folder.appendingPathComponent("testo.txt"))
+    check(view.subviews.count == 1 && view.subviews[0] is QLPreviewView, "macOS shows the other files")
+    view.clear()
+    check(view.subviews.isEmpty, "and nothing is left after")
 }
 
 @MainActor
@@ -521,6 +699,40 @@ func checkCapsule() throws {
     check(timers.timers.map(\.name) == ["chiamare Anna"] && FileManager.default.fileExists(atPath: call.path), "and they come back together")
     find.close()
 
+    // The guide and the preview of the files.
+    let home = root.appendingPathComponent("home", isDirectory: true)
+    for name in ["gatto uno.txt", "gatto due.txt"] { try write("ciao", name, in: home) }
+    var settings = 0
+    var options = SearchOptions(takesNotes: true)
+    let files = WebSearchCoordinator(
+        pointerLocation: { pointer }, engine: { .google }, options: { options }, size: { 1 }, copy: { _ in },
+        timers: timers, notes: notes, catalog: ApplicationCatalog(), files: FileIndex(home: home)
+    )
+    files.openSettings = { settings += 1 }
+    opened = []
+    func openFiles(_ text: String) { files.toggle { opened.append($0) }; settle(0.3); search(text) }
+    openFiles("?"); press(125); press(36)
+    check(field?.string == "\"" && field?.selectedRange().location == 1, "Return in the guide writes the mark, ready to go on")
+    search("?"); press(126); press(36)
+    check(capsule == nil && settings == 1, "or opens Settings for what is off")
+    options.findsFiles = true
+    openFiles("!gatto"); settle(1)
+    let list = glass()
+    press(36); settle(0.6)
+    check(abs(glass().width - 620) < 4 && field == nil && opened.isEmpty, "Return shows the file in the capsule, which becomes larger")
+    press(36); settle(0.2)
+    check(capsule != nil && field == nil && opened.isEmpty, "a second Return does not open it by mistake")
+    press(125); press(53); settle(0.3)
+    check(abs(glass().width - list.width) < 4 && field?.string == "!gatto", "Esc goes back to the list")
+    press(36); settle(0.4); press(37, .command, "l")
+    check(capsule == nil && opened.count == 1 && opened[0].lastPathComponent.hasPrefix("gatto"), "Command-L opens the file that is seen in its app")
+    options.openFileHotKey = ShortcutHotKey(keyCode: 35, modifiers: [.command, .option], keyLabel: "P")
+    openFiles("!gatto"); settle(1)
+    press(37, .command, "l")
+    check(field?.string == "!gatto" && opened.count == 1, "with another hotkey, Command-L does nothing")
+    press(35, [.command, .option], "p")
+    check(capsule == nil && opened.count == 2, "and the chosen one opens the file, also from the list")
+
     let locked = coordinator(NoteBook(support: root.appendingPathComponent("locked"), defaults: UserDefaults(suiteName: "NoteChecks-locked")!))
     locked.toggle { _ in }; settle(0.3); search("\"importante"); press(36)
     check(field?.string == "\"importante", "a note that cannot be saved stays in the capsule")
@@ -551,9 +763,13 @@ enum NoteChecks {
             checkTitles()
             checkMarkdown()
             try checkFolder()
+            try checkPictures()
             try checkBook()
             try checkOldNotes()
             checkStyles()
+            try checkEditorPictures()
+            try checkPDF()
+            try checkFilePreviews()
             try await checkSaving()
             checkSearch()
         }

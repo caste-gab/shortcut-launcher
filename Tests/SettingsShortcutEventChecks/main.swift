@@ -1,4 +1,5 @@
 import AppKit
+import ShortcutCore
 
 final class BackgroundMenuTarget: NSObject {
     @objc func openMainWindow(_ sender: Any?) {}
@@ -163,3 +164,18 @@ check(
     CapsuleSizePreference.value(from: defaults) == CapsuleSizePreference.range.upperBound,
     "an out-of-range size is limited to the largest one"
 )
+
+check(OpenFileHotKey.value(from: defaults).displayText == "⌘ L", "a file is opened in its app with Command-L by default")
+let ownPreview = ShortcutHotKey(keyCode: 35, modifiers: [.command, .option], keyLabel: "P")
+OpenFileHotKey.save(ownPreview, to: defaults)
+check(OpenFileHotKey.value(from: defaults).displayText == ownPreview.displayText, "the hotkey that opens a file persists")
+defaults.set(Data("rotto".utf8), forKey: OpenFileHotKey.key)
+check(OpenFileHotKey.value(from: defaults) == OpenFileHotKey.initial, "one that cannot be read gives way to the first")
+let neededKeys: [ShortcutHotKey] = [
+    .init(keyCode: 36, modifiers: .command, keyLabel: "\r"), .init(keyCode: 51, modifiers: .command, keyLabel: "\u{7F}"), .init(keyCode: 125, modifiers: .option),
+    .init(keyCode: 9, modifiers: .command, keyLabel: "V"), .init(keyCode: 6, modifiers: [.command, .shift], keyLabel: "Z"), .init(keyCode: 0, modifiers: .shift, keyLabel: "A")
+]
+let otherKeys: [ShortcutHotKey] = [
+    OpenFileHotKey.initial, ownPreview, .init(keyCode: 49, modifiers: .option, keyLabel: " "), .init(keyCode: 9, modifiers: [.command, .option], keyLabel: "V"), .init(keyCode: 48, modifiers: .control, keyLabel: "\t")
+]
+check(!neededKeys.contains(where: OpenFileHotKey.isFree) && otherKeys.allSatisfy(OpenFileHotKey.isFree), "the keys of the text and of the list cannot be taken")

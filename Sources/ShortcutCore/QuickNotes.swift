@@ -27,6 +27,8 @@ public struct QuickNote: Equatable, Identifiable, Sendable {
 
     private static func plain(_ line: Substring) -> String {
         var line = String(line)
+            .replacingOccurrences(of: #"!\[[^\]]*\]\([^)]*\)"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         for mark in [#"^\s*(#{1,6}|>|[-*+]|\d+[.)])(\s+(\[[ xX]\])?|$)"#, #"\*\*|__|~~|`|(?<!\w)[*_]|[*_](?!\w)"#] {
             line = line.replacingOccurrences(of: mark, with: "", options: .regularExpression)
         }
@@ -54,6 +56,7 @@ public struct NoteFolder: Sendable {
     private static let mostNotes = 500
     private static let longestNote = 1_000_000
     private static let fileExtension = "md"
+    private static let pictures = "images"
 
     public init(url: URL) {
         self.url = url
@@ -124,6 +127,38 @@ public struct NoteFolder: Sendable {
     public func restore(_ note: QuickNote) throws {
         let back = try create(freeName(like: note.name), text: note.text)
         try FileManager.default.setAttributes([.modificationDate: note.date], ofItemAtPath: file(of: back).path)
+    }
+
+    /// Copies a picture beside the notes. Gives its path as Markdown writes it, from the folder of the notes.
+    public func addPicture(from file: URL) throws -> String {
+        try addPicture(named: file.deletingPathExtension().lastPathComponent, fileExtension: file.pathExtension.lowercased()) {
+            try FileManager.default.copyItem(at: file, to: $0)
+        }
+    }
+
+    public func addPicture(png: Data) throws -> String {
+        let date = Date().formatted(.verbatim(
+            "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)",
+            timeZone: .current, calendar: Calendar(identifier: .gregorian)
+        ))
+        return try addPicture(named: "image-\(date)", fileExtension: "png") { try png.write(to: $0, options: .withoutOverwriting) }
+    }
+
+    private func addPicture(named name: String, fileExtension: String, write: (URL) throws -> Void) throws -> String {
+        let folder = url.appendingPathComponent(Self.pictures, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Without spaces, accents, and brackets, which other apps read in different ways in a link.
+        let plain = name.folding(options: .diacriticInsensitive, locale: nil)
+            .split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.joined(separator: "-").prefix(60)
+        let base = plain.isEmpty ? "image" : String(plain)
+        var candidate = "\(base).\(fileExtension)"
+        var number = 2
+        while FileManager.default.fileExists(atPath: folder.appendingPathComponent(candidate).path) {
+            candidate = "\(base)-\(number).\(fileExtension)"
+            number += 1
+        }
+        try write(folder.appendingPathComponent(candidate))
+        return "\(Self.pictures)/\(candidate)"
     }
 
     @discardableResult

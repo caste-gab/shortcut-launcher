@@ -1,3 +1,9 @@
+"%@ serve già alla capsula. Scegli un’altra combinazione." = "%@ serve già alla capsula. Scegli un’altra combinazione.";
+"15% di 80" = "15% di 80";
+"10 km in miglia" = "10 km in miglia";
+"\"comprare il latte" = "\"comprare il latte";
+"\"chiamare Anna alle 18" = "\"chiamare Anna alle 18";
+"!fattura" = "!fattura";
 "… e %lld altri comandi Terminale." = "… e %lld altri comandi Terminale.";
 "%@ avvia già «%@». Scegli un’altra combinazione." = "%@ avvia già «%@». Scegli un’altra combinazione.";
 "%lld file selezionati" = "%lld file selezionati";
@@ -31,9 +37,11 @@
 "Apri file/cartella" = "Apri file/cartella";
 "Apri file/cartella · %@" = "Apri file/cartella · %@";
 "Apri insieme · %@" = "Apri insieme · %@";
+"Apri nella sua app %@" = "Apri nella sua app %@";
 "Apri più cose" = "Apri più cose";
 "Apri Shortcut Launcher" = "Apri Shortcut Launcher";
 "Apri sito · %@" = "Apri sito · %@";
+"Apri un file nella sua app" = "Apri un file nella sua app";
 "Apri un sito web" = "Apri un sito web";
 "Apri un’app" = "Apri un’app";
 "Arriva una notifica quando c’è una nuova versione." = "Arriva una notifica quando c’è una nuova versione.";
@@ -44,7 +52,9 @@
 "Autorizza l’app in Impostazioni di Sistema → Generali → Elementi login." = "Autorizza l’app in Impostazioni di Sistema → Generali → Elementi login.";
 "Avvia al login" = "Avvia al login";
 "Avvia timer" = "Avvia timer";
+"Avvia un timer. Solo timer li mostra tutti" = "Avvia un timer. Solo timer li mostra tutti";
 "Azione" = "Azione";
+"Calcola, anche √16 e 2^10. Invio copia" = "Calcola, anche √16 e 2^10. Invio copia";
 "Calcoli e unità di misura" = "Calcoli e unità di misura";
 "Cambia la combinazione di tasti" = "Cambia la combinazione di tasti";
 "Cancella la ricerca" = "Cancella la ricerca";
@@ -53,16 +63,13 @@
 "Cartella degli appunti" = "Cartella degli appunti";
 "Cartella utente" = "Cartella utente";
 "Cerca %@ nel sito, poi copia qui l’indirizzo della pagina dei risultati." = "Cerca %@ nel sito, poi copia qui l’indirizzo della pagina dei risultati.";
-"Cerca app o su %@…" = "Cerca app o su %@…";
 "Cerca app o sul web" = "Cerca app o sul web";
 "Cerca e avvia una shortcut" = "Cerca e avvia una shortcut";
 "Cerca in un sito" = "Cerca in un sito";
 "Cerca shortcut" = "Cerca shortcut";
 "Cerca shortcut…" = "Cerca shortcut…";
 "Cerca su %@" = "Cerca su %@";
-"Cerca, ! per i file, \" per gli appunti" = "Cerca, ! per i file, \" per gli appunti";
-"Cerca, o scrivi ! per i file" = "Cerca, o scrivi ! per i file";
-"Cerca, o scrivi \" per gli appunti" = "Cerca, o scrivi \" per gli appunti";
+"Cerca, o scrivi ? per la guida" = "Cerca, o scrivi ? per la guida";
 "Cerco i formati disponibili…" = "Cerco i formati disponibili…";
 "Cerco nella tua cartella utente…" = "Cerco nella tua cartella utente…";
 "Chiudi (Esc)" = "Chiudi (Esc)";
@@ -80,6 +87,7 @@
 "Conversione annullata dopo %lld di %lld file." = "Conversione annullata dopo %lld di %lld file.";
 "Conversione annullata." = "Conversione annullata.";
 "Conversione file %lld di %lld…" = "Conversione file %lld di %lld…";
+"Converte le unità di misura" = "Converte le unità di misura";
 "Converti" = "Converti";
 "Converti file" = "Converti file";
 "Converti in %@" = "Converti in %@";
@@ -108,6 +116,7 @@
 "Esegue questa shortcut" = "Esegue questa shortcut";
 "Esegui (Invio)" = "Esegui (Invio)";
 "Esegui comando" = "Esegui comando";
+"Esporta in PDF" = "Esporta in PDF";
 "Esporta…" = "Esporta…";
 "Esporta shortcut" = "Esporta shortcut";
 "Esportazione non riuscita" = "Esportazione non riuscita";
@@ -119,6 +128,7 @@
 "File sorgente %@" = "File sorgente %@";
 "Finestra" = "Finestra";
 "Finestre a colori" = "Finestre a colori";
+"gatti" = "gatti";
 "Generali" = "Generali";
 "giorni" = "giorni";
 "giorno" = "giorno";
@@ -155,6 +165,7 @@
 "Interrompi comando" = "Interrompi comando";
 "Interrompi il comando ⌘." = "Interrompi il comando ⌘.";
 "Interruzione in corso…" = "Interruzione in corso…";
+"Invio mostra il file nella capsula. Questa combinazione lo apre fuori." = "Invio mostra il file nella capsula. Questa combinazione lo apre fuori.";
 "L'azione o il contenuto inserito non è valido." = "L'azione o il contenuto inserito non è valido.";
 "La capsula ti chiederà il comando quando attivi la shortcut." = "La capsula ti chiederà il comando quando attivi la shortcut.";
 "La conversione non ha prodotto un file." = "La conversione non ha prodotto un file.";
@@ -201,6 +212,7 @@
 "Non hai ancora creato shortcut" = "Non hai ancora creato shortcut";
 "Non posso sostituire l’app in questa cartella. Spostala in Applicazioni, riaprila e riprova." = "Non posso sostituire l’app in questa cartella. Spostala in Applicazioni, riaprila e riprova.";
 "Non riesco a controllare gli aggiornamenti. Verifica la connessione e riprova." = "Non riesco a controllare gli aggiornamenti. Verifica la connessione e riprova.";
+"Non riesco a creare il PDF" = "Non riesco a creare il PDF";
 "Non riesco a leggere %@." = "Non riesco a leggere %@.";
 "Non riesco a leggere le shortcut salvate: %@" = "Non riesco a leggere le shortcut salvate: %@";
 "Non riesco a salvare" = "Non riesco a salvare";
@@ -250,6 +262,8 @@
 "Rimpicciolisci a %lld pixel" = "Rimpicciolisci a %lld pixel";
 "Ripeti" = "Ripeti";
 "Salva" = "Salva";
+"Salva un appunto e te lo ricorda" = "Salva un appunto e te lo ricorda";
+"Salva un appunto. Solo \" li mostra tutti" = "Salva un appunto. Solo \" li mostra tutti";
 "Salvato" = "Salvato";
 "Salvato come %@" = "Salvato come %@";
 "Salvo…" = "Salvo…";
@@ -287,6 +301,7 @@
 "Testo dell’appunto" = "Testo dell’appunto";
 "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare." = "Tieni premuti uno o più tra ⌘ ⌥ ⌃ ⇧ e premi un tasto. Esc per annullare.";
 "Timer" = "Timer";
+"timer 10 min tè" = "timer 10 min tè";
 "Timer attivi: %lld" = "Timer attivi: %lld";
 "Timer nella ricerca magica" = "Timer nella ricerca magica";
 "Tipo di azione" = "Tipo di azione";
@@ -298,7 +313,11 @@
 "Togli l’appunto ⌘⌫" = "Togli l’appunto ⌘⌫";
 "Tolto: rimettilo" = "Tolto: rimettilo";
 "Torna agli appunti" = "Torna agli appunti";
+"Torna ai risultati" = "Torna ai risultati";
 "Tra 10 min" = "Tra 10 min";
+"Trova app e shortcut, o cerca su %@" = "Trova app e shortcut, o cerca su %@";
+"Trova file e cartelle. Invio li mostra, %@ li apre" = "Trova file e cartelle. Invio li mostra, %@ li apre";
+"Trova file e cartelle: attivali nelle Impostazioni" = "Trova file e cartelle: attivali nelle Impostazioni";
 "Tutti gli appunti" = "Tutti gli appunti";
 "Unisci in un PDF" = "Unisci in un PDF";
 "Vale per la ricerca, il Terminale e la conversione. Sposta il cursore per vedere un’anteprima." = "Vale per la ricerca, il Terminale e la conversione. Sposta il cursore per vedere un’anteprima.";

@@ -7,11 +7,14 @@ public enum MarkdownStyle: Hashable, Sendable {
     /// These are about whole lines.
     case heading(Int), quote, codeBlock, rule
     case bullet(level: Int), number(String, level: Int), task(isDone: Bool, level: Int)
+    /// A file, from the folder of the note.
+    case image(String)
 
-    /// The start of a line that says what the line is, and is drawn in another way: a title, an item, a quote.
+    /// The start of a line that says what the line is, and is drawn in another way: a title, an item, a quote, or
+    /// a whole picture.
     public var startsLine: Bool {
         switch self {
-        case .heading, .quote, .bullet, .number, .task: true
+        case .heading, .quote, .bullet, .number, .task, .image: true
         case .bold, .italic, .struck, .code, .link, .codeBlock, .rule: false
         }
     }
@@ -39,6 +42,7 @@ private enum Pattern {
     static let list = regex(#"^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(?:\[([ xX])\][ \t]+)?"#)
     static let item = regex(#"^([ \t]*)([-*+>]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?(.*)$"#)
     static let code = regex(#"(`+)(?!`).+?(?<!`)\1(?!`)"#)
+    static let image = regex(#"^[ \t]*!\[[^\]\n]*\]\((?![A-Za-z][\w+.-]*:)([^)\n]+)\)[ \t]*$"#)
     static let link = regex(#"\[([^\]\n]+)\]\(([^)\s]+)\)"#)
     static let address = regex(#"https?://[^\s<>)\]]+"#)
     private static let bothStyles = regex(#"(?<!\*)(\*\*\*)(?=[^\s*]).+?(?<=[^\s*])(\*\*\*)(?!\*)"#)
@@ -96,6 +100,8 @@ private func appendSpans(ofLine line: NSRange, in text: String, _ string: NSStri
 
     if matches(Pattern.rule).first != nil {
         return add(.rule, line, marks: [line])
+    } else if let image = matches(Pattern.image).first {
+        return add(.image(string.substring(with: image.range(at: 1))), line, marks: [line])
     } else if let heading = matches(Pattern.heading).first {
         add(.heading(heading.range(at: 1).length), line, marks: [heading.range])
     } else if let quote = matches(Pattern.quote).first {

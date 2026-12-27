@@ -1,20 +1,29 @@
 import AppKit
 import ShortcutCore
+import UniformTypeIdentifiers
 
 private extension NSAttributedString.Key {
     /// On the marks of Markdown that are not shown.
     static let hiddenMark = NSAttributedString.Key("hiddenMark")
     /// The `MarkdownStyle` of a line with something drawn beside or behind its text.
     static let drawnStyle = NSAttributedString.Key("drawnStyle")
+    static let picture = NSAttributedString.Key("picture")
 }
 
 /// The measures and colors of a Markdown text, at the size chosen for the capsules.
 struct MarkdownLook: Equatable {
     var scale = CapsuleScale()
+    /// White on the capsule, black on paper.
+    var ink = NSColor.white
     /// For the marks of the lists and the links. White when the app is all dark.
     var accent = NSColor.white
+    /// On something filled with the accent.
+    var onAccent = NSColor.black
 
-    static let soft = NSColor.white.withAlphaComponent(CapsuleStyle.secondaryTextOpacity)
+    static let paper = MarkdownLook(scale: CapsuleScale(value: 0.86), ink: .black, accent: .black, onAccent: .white)
+
+    func ink(_ opacity: Double) -> NSColor { ink.withAlphaComponent(opacity) }
+    var soft: NSColor { ink(CapsuleStyle.secondaryTextOpacity) }
 
     var fontSize: CGFloat { scale.font(14) }
     var font: NSFont { .systemFont(ofSize: fontSize) }
@@ -46,14 +55,22 @@ struct MarkdownLook: Equatable {
         return style
     }
 
+    /// As wide as the text at most, and never taller than what can be seen at once.
+    func size(of picture: NSImage, in width: CGFloat) -> CGSize {
+        let factor = min(1, width / picture.size.width, scale(320) / picture.size.height)
+        return CGSize(width: (picture.size.width * factor).rounded(), height: (picture.size.height * factor).rounded())
+    }
+
     var base: [NSAttributedString.Key: Any] {
-        [.font: font, .foregroundColor: NSColor.white, .paragraphStyle: paragraph()]
+        [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph()]
     }
 }
 
 /// Does not show the hidden marks, and draws what they mean: bullets, boxes, bars, and the background of the code.
 private final class MarkdownLayout: NSLayoutManager, NSLayoutManagerDelegate {
     var look = MarkdownLook()
+    /// Nil until the user moves it.
+    var cursor: Int?
 
     override init() {
         super.init()
@@ -131,17 +148,33 @@ private final class MarkdownLayout: NSLayoutManager, NSLayoutManagerDelegate {
         case .task(let isDone, let level):
             draw(box: box(ofLineAt: range.location, level: level).offsetBy(dx: origin.x, dy: origin.y), isDone: isDone)
         case .quote:
-            NSColor.white.withAlphaComponent(0.4).setFill()
+            look.ink(0.4).setFill()
             let lines = rect(of: range)
             // Without round ends, so the bars of the next lines join.
             CGRect(x: origin.x, y: lines.minY + origin.y, width: look.scale(3), height: lines.height).fill()
         case .codeBlock:
-            NSColor.white.withAlphaComponent(0.09).setFill()
+            look.ink(0.09).setFill()
             NSBezierPath(roundedRect: rect(of: range).offsetBy(dx: origin.x, dy: origin.y), xRadius: look.scale(10), yRadius: look.scale(10)).fill()
         case .rule:
-            NSColor.white.withAlphaComponent(0.3).setFill()
+            look.ink(0.3).setFill()
             let line = rect(of: range).offsetBy(dx: origin.x, dy: origin.y)
             CGRect(x: line.minX, y: line.midY.rounded(), width: line.width, height: 1).fill()
+        case .image:
+            guard let picture = textStorage?.attribute(.picture, at: range.location, effectiveRange: nil) as? NSImage else { return }
+            let line = rect(of: range).offsetBy(dx: origin.x, dy: origin.y)
+            let size = look.size(of: picture, in: line.width)
+            let frame = CGRect(x: line.minX, y: line.minY + look.scale(6), width: size.width, height: size.height)
+            let shape = NSBezierPath(roundedRect: frame, xRadius: look.scale(8), yRadius: look.scale(8))
+            NSGraphicsContext.saveGraphicsState()
+            shape.addClip()
+            picture.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            NSGraphicsContext.restoreGraphicsState()
+            // The cursor has no place in a picture: a border says that it is the one Delete removes.
+            if cursor == NSMaxRange(range) {
+                look.accent.setStroke()
+                shape.lineWidth = 2
+                shape.stroke()
+            }
         case .bold, .italic, .struck, .code, .link, .heading: break
         }
     }
@@ -150,7 +183,7 @@ private final class MarkdownLayout: NSLayoutManager, NSLayoutManagerDelegate {
         let shape = NSBezierPath(roundedRect: box.insetBy(dx: 0.75, dy: 0.75), xRadius: look.scale(4), yRadius: look.scale(4))
         shape.lineWidth = 1.5
         guard isDone else {
-            MarkdownLook.soft.setStroke()
+            look.soft.setStroke()
             return shape.stroke()
         }
         look.accent.setFill()
@@ -164,7 +197,7 @@ private final class MarkdownLayout: NSLayoutManager, NSLayoutManagerDelegate {
         check.lineWidth = look.scale.value * 1.8
         check.lineCapStyle = .round
         check.lineJoinStyle = .round
-        NSColor.black.setStroke()
+        look.onAccent.setStroke()
         check.stroke()
     }
 
@@ -187,6 +220,9 @@ final class MarkdownTextView: NSTextView {
             applyStyles(isNew: true)
         }
     }
+
+    /// Where the pictures of the note are.
+    weak var pictures: NoteBook?
 
     private let markdownLayout: MarkdownLayout
     private var spans: [MarkdownSpan] = []
@@ -241,6 +277,7 @@ final class MarkdownTextView: NSTextView {
         applyStyles(isNew: true)
         setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
         hasMoved = false
+        markdownLayout.cursor = nil
         applyStyles()
     }
 
@@ -269,7 +306,11 @@ final class MarkdownTextView: NSTextView {
         let text = textStorage.string
         let isChanged = text != styledText
         if isChanged {
-            spans = markdownSpans(in: text)
+            spans = markdownSpans(in: text).filter { span in
+                // The text of a picture that is not there stays in sight.
+                guard case .image(let path) = span.style else { return true }
+                return pictures?.picture(at: path) != nil
+            }
             styledText = text
         }
         let shown = spans.flatMap { span in span.marks.filter { isShown($0, of: span) } }
@@ -298,7 +339,7 @@ final class MarkdownTextView: NSTextView {
             apply(span, to: styled)
             for mark in span.marks where mark.length > 0 {
                 if isShown(mark, of: span) {
-                    styled.addAttribute(.foregroundColor, value: NSColor.white.withAlphaComponent(0.5), range: mark)
+                    styled.addAttribute(.foregroundColor, value: look.ink(0.5), range: mark)
                     styled.removeAttribute(.strikethroughStyle, range: mark)
                 } else {
                     styled.addAttribute(.hiddenMark, value: true, range: mark)
@@ -338,15 +379,22 @@ final class MarkdownTextView: NSTextView {
         case .struck: set(.strikethroughStyle, NSUnderlineStyle.single.rawValue)
         case .code:
             changeFonts { .monospacedSystemFont(ofSize: $0.pointSize - 1, weight: .regular) }
-            set(.backgroundColor, NSColor.white.withAlphaComponent(0.12))
+            set(.backgroundColor, look.ink(0.12))
         case .link:
             set(.foregroundColor, look.accent)
             set(.underlineStyle, NSUnderlineStyle.single.rawValue)
-        case .quote: set(.foregroundColor, MarkdownLook.soft)
+        case .quote: set(.foregroundColor, look.soft)
         case .codeBlock: text.addAttribute(.font, value: look.codeFont, range: line)
         case .task(isDone: true, _):
-            set(.foregroundColor, MarkdownLook.soft)
+            set(.foregroundColor, look.soft)
             set(.strikethroughStyle, NSUnderlineStyle.single.rawValue)
+        case .image(let path):
+            guard let picture = pictures?.picture(at: path) else { break }
+            set(.picture, picture)
+            let style = NSMutableParagraphStyle()
+            style.minimumLineHeight = look.size(of: picture, in: textWidth).height + look.scale(12)
+            style.maximumLineHeight = style.minimumLineHeight
+            text.addAttribute(.paragraphStyle, value: style, range: line)
         case .task, .bullet, .number, .rule: break
         }
         let indent = look.indent(of: span.style)
@@ -355,9 +403,63 @@ final class MarkdownTextView: NSTextView {
         case .bold, .italic, .struck, .code, .link, .heading: false
         // While its marks are seen, the line is not drawn over them.
         case .rule: !isShown(span.range, of: span)
-        case .quote, .codeBlock, .bullet, .number, .task: true
+        case .quote, .codeBlock, .bullet, .number, .task, .image: true
         }
         if isDrawn { set(.drawnStyle, span.style) }
+    }
+
+    private var textWidth: CGFloat { max(1, frame.width - 2 * textContainerInset.width) }
+
+    override func setFrameSize(_ size: NSSize) {
+        let old = frame.width
+        super.setFrameSize(size)
+        // The pictures are as wide as the text.
+        if frame.width != old, spans.contains(where: { if case .image = $0.style { true } else { false } }) { applyStyles(isNew: true) }
+    }
+
+    // MARK: Pictures
+
+    /// Without them ⌘V would be off for a picture, and a dragged one refused.
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { super.readablePasteboardTypes + [.fileURL, .png, .tiff] }
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] { super.acceptableDragTypes + [.fileURL, .png, .tiff] }
+
+    override func paste(_ sender: Any?) {
+        if !insertPictures(from: .general) { super.paste(sender) }
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let place = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+        guard !Self.pictures(on: sender.draggingPasteboard).isEmpty else { return super.performDragOperation(sender) }
+        setSelectedRange(NSRange(location: place, length: 0))
+        return insertPictures(from: sender.draggingPasteboard)
+    }
+
+    private static func pictures(on board: NSPasteboard) -> [NotePicture] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier]
+        ]
+        let files = board.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        guard files.isEmpty else { return files.map(NotePicture.file) }
+        // Some apps copy their text also as a picture.
+        guard board.string(forType: .string) == nil else { return [] }
+        let png = board.data(forType: .png)
+            ?? board.data(forType: .tiff).flatMap(NSBitmapImageRep.init)?.representation(using: .png, properties: [:])
+        return png.map { [.png($0)] } ?? []
+    }
+
+    /// Each on a line of its own. False when there is no picture here.
+    func insertPictures(from board: NSPasteboard) -> Bool {
+        let lines = Self.pictures(on: board).compactMap { picture -> String? in
+            guard let path = pictures?.addPicture(picture) else { return nil }
+            let name = if case .file(let url) = picture { url.deletingPathExtension().lastPathComponent } else { "image" }
+            return "![\(name.filter { !"[]\n".contains($0) })](\(path))"
+        }
+        guard !lines.isEmpty else { return false }
+        let cursor = selectedRange()
+        let text = string as NSString
+        let line = text.lineRange(for: NSRange(location: cursor.location, length: 0))
+        insertText((cursor.location > line.location ? "\n" : "") + lines.joined(separator: "\n") + "\n", replacementRange: cursor)
+        return true
     }
 
     // MARK: Cursor
@@ -379,6 +481,8 @@ final class MarkdownTextView: NSTextView {
         }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         hasMoved = true
+        markdownLayout.cursor = selectedRange().length == 0 ? selectedRange().location : nil
+        needsDisplay = true
         // The marks come and go with the cursor, but not under the pointer while it chooses.
         if !stillSelecting, styledText == string { applyStyles() }
     }

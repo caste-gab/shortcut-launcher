@@ -44,6 +44,10 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         model.updateNotifications.onOpen = { [weak self] in self?.showUpdates(nil) }
         model.updateNotifications.start()
         model.updater.start()
+        model.webSearch.openSettings = { [weak self] in
+            self?.model.settingsPage = .search
+            self?.showSettings(nil)
+        }
         model.timers.onTick = { [weak self] in self?.showTimeLeft() }
         showTimeLeft()
         settingsShortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -281,6 +285,7 @@ final class ShortcutAppModel: ObservableObject {
     let notes: NoteBook
     let searchKeywords = SearchKeywordList()
     let quickSearchRecorder = HotKeyRecorder()
+    let openFileRecorder = HotKeyRecorder()
     let updateNotifications: UpdateNotifications
     let updater: AppUpdater
     /// Errors appear in the main window, which may be closed when a shortcut starts from elsewhere.
@@ -289,6 +294,7 @@ final class ShortcutAppModel: ObservableObject {
     var onLookChange: (() -> Void)?
     @Published private(set) var quickSearchHotKey = QuickSearchPreference.value(from: .standard)
     @Published private(set) var quickSearchIsActive = true
+    @Published private(set) var openFileHotKey = OpenFileHotKey.value(from: .standard)
     @Published private(set) var shortcuts: [ShortcutDefinition]
     @Published var errorMessage: String?
     @Published var editor: ShortcutEditorModel?
@@ -633,14 +639,41 @@ final class ShortcutAppModel: ObservableObject {
         }
     }
 
-    private func setQuickSearchHotKey(_ hotKey: ShortcutHotKey) {
-        if let owner = shortcuts.first(where: { $0.hotKey == hotKey }) {
+    /// Says which shortcut already has this hotkey.
+    private func isTaken(_ hotKey: ShortcutHotKey) -> Bool {
+        guard let owner = shortcuts.first(where: { $0.hotKey == hotKey }) else { return false }
+        settingsError = SettingsError(
+            title: tr("Hotkey già assegnata"),
+            message: tr("\(hotKey.displayText) avvia già «\(owner.name)». Scegli un’altra combinazione.")
+        )
+        return true
+    }
+
+    func recordOpenFileHotKey() {
+        guard !openFileRecorder.isRecording else {
+            openFileRecorder.cancel()
+            return
+        }
+        openFileRecorder.start(onListening: { [weak self] in self?.pauseHotKeys($0) }) { [weak self] hotKey in
+            if let hotKey { self?.setOpenFileHotKey(hotKey) }
+        }
+    }
+
+    private func setOpenFileHotKey(_ hotKey: ShortcutHotKey) {
+        guard !isTaken(hotKey) else { return }
+        guard OpenFileHotKey.isFree(hotKey), hotKey != quickSearchHotKey else {
             settingsError = SettingsError(
                 title: tr("Hotkey già assegnata"),
-                message: tr("\(hotKey.displayText) avvia già «\(owner.name)». Scegli un’altra combinazione.")
+                message: tr("\(hotKey.displayText) serve già alla capsula. Scegli un’altra combinazione.")
             )
             return
         }
+        openFileHotKey = hotKey
+        OpenFileHotKey.save(hotKey, to: .standard)
+    }
+
+    private func setQuickSearchHotKey(_ hotKey: ShortcutHotKey) {
+        guard !isTaken(hotKey) else { return }
         quickSearchHotKey = hotKey
         QuickSearchPreference.save(hotKey, to: .standard)
     }
