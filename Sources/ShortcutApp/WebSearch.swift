@@ -108,6 +108,7 @@ struct GuideItem: Equatable {
             options.findsFiles ? "!" : nil
         )
         if options.startsTimers { items += item("timer", .coral, tr("timer 10 min tè"), tr("Avvia un timer. Solo timer li mostra tutti"), "timer" + " ") }
+        if options.startsTimers { items += item("cup.and.saucer.fill", .sun, tr("sveglio 2 ore"), tr("Il Mac e lo schermo restano accesi"), tr("sveglio") + " ") }
         if options.controlsMusic { items += item("music.note", .leaf, tr("musica"), tr("Mostra cosa suona. Invio mette in pausa"), tr("musica")) }
         if options.calculates {
             items += item("equal", .sun, tr("15% di 80"), tr("Calcola, anche √16 e 2^10. Invio copia"), tr("15% di 80"))
@@ -126,6 +127,7 @@ enum SearchResult: Identifiable, Equatable {
     case calculation(Calculation)
     case conversion(UnitConversion)
     case startTimer(duration: TimeInterval, name: String)
+    case keepAwake(TimeInterval)
     case timer(RunningTimer)
     case music(NowPlaying)
     case newNote(String)
@@ -144,6 +146,7 @@ enum SearchResult: Identifiable, Equatable {
         case .site: "site"
         case .calculation, .conversion: "calculation"
         case .startTimer(let duration, _): "start-\(duration)"
+        case .keepAwake(let duration): "awake-\(duration)"
         case .timer(let timer): "timer-\(timer.id)"
         case .music: "music"
         case .newNote: "new-note"
@@ -161,7 +164,7 @@ enum SearchResult: Identifiable, Equatable {
     /// What the result opens: an app, a file, or a web page. The others do something else.
     var url: URL? {
         switch self {
-        case .guide, .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .shortcut, .music: nil
+        case .guide, .calculation, .conversion, .startTimer, .keepAwake, .timer, .newNote, .newReminder, .note, .restoreNote, .shortcut, .music: nil
         case .application(let application): application.url
         case .file(let file): file.url
         case .notesFolder(let url): url
@@ -187,7 +190,7 @@ enum SearchResult: Identifiable, Equatable {
     var isInFinder: Bool {
         switch self {
         case .application, .file: true
-        case .guide, .site, .calculation, .conversion, .startTimer, .timer, .music, .newNote, .newReminder, .note, .restoreNote, .notesFolder, .shortcut, .web: false
+        case .guide, .site, .calculation, .conversion, .startTimer, .keepAwake, .timer, .music, .newNote, .newReminder, .note, .restoreNote, .notesFolder, .shortcut, .web: false
         }
     }
 }
@@ -214,9 +217,10 @@ final class WebSearchModel: ObservableObject {
     static let rowHeight: CGFloat = 40
     static let listInset: CGFloat = 6
     /// The rows in sight. More files can be reached by scrolling, the other results always fit.
-    private static let mostRows = 9
+    private static let mostRows = 10
     /// Offered when the user has not written how long.
     private static let usualDurations: [TimeInterval] = [5 * 60, 10 * 60, 25 * 60]
+    private static let usualAwakeDurations: [TimeInterval] = [30 * 60, 3600, 2 * 3600]
     /// The last ones: the others are found by their words, or in their folder.
     private static let mostNotes = 6
     /// Alone, it lists what the capsule can do.
@@ -454,6 +458,11 @@ final class WebSearchModel: ObservableObject {
 
     /// A new timer comes first when its duration is known, otherwise after the ones that are running.
     private func results(for request: TimerRequest) -> [SearchResult] {
+        if request.keepsAwake {
+            let running = timers.filter(\.isAwake).map(SearchResult.timer)
+            guard let duration = request.duration else { return running + Self.usualAwakeDurations.map(SearchResult.keepAwake) }
+            return [.keepAwake(duration)] + running
+        }
         let running = timers.map(SearchResult.timer)
         guard let duration = request.duration else {
             return running + Self.usualDurations.map { .startTimer(duration: $0, name: request.name) }
@@ -661,6 +670,7 @@ final class WebSearchCoordinator {
             case .calculation(let calculation): copy(calculation.copied())
             case .conversion(let conversion): copy(conversion.copied())
             case .startTimer(let duration, let name): timers.start(duration: duration, name: name)
+            case .keepAwake(let duration): timers.keepAwake(for: duration)
             case .note(let note, _): copy(note.text.trimmingCharacters(in: .newlines))
             case .shortcut(let shortcut): onRun(shortcut.id)
             case .music(let item): item.applicationURL.map(onOpen)
@@ -953,6 +963,10 @@ private struct SearchResultRow: View {
                     CapsuleChip(systemImage: "timer", color: .coral, isSelected: isSelected)
                     CapsuleLabel(title: [TimerRequest.written(duration), name].filter { !$0.isEmpty }.joined(separator: " · "))
                     kind(tr("Avvia timer"))
+                case .keepAwake(let duration):
+                    CapsuleChip(systemImage: "cup.and.saucer.fill", color: .sun, isSelected: isSelected)
+                    CapsuleLabel(title: TimerRequest.written(duration))
+                    kind(tr("Tieni sveglio il Mac"))
                 case .timer(let timer):
                     TimerRing(timer: timer, isSelected: isSelected)
                     CapsuleLabel(title: timer.title)
@@ -1180,7 +1194,7 @@ private struct TimerRing: View {
     var body: some View {
         TimelineView(.periodic(from: timer.end.addingTimeInterval(-timer.duration), by: 1)) { context in
             let left = timer.fractionLeft(at: context.date)
-            Image(systemName: "hourglass")
+            Image(systemName: timer.isAwake ? "cup.and.saucer.fill" : "hourglass")
                 .font(.system(size: scale.font(11), weight: .semibold))
                 .foregroundStyle(isSelected ? CapsuleStyle.onWhite : .white.opacity(0.9))
                 .frame(width: scale(CapsuleStyle.controlSize), height: scale(CapsuleStyle.controlSize))
@@ -1198,7 +1212,7 @@ private struct TimerRing: View {
     }
 
     private var ring: Color {
-        look != .dark ? CapsuleColor.coral.color : isSelected ? .black.opacity(0.5) : .white
+        look != .dark ? (timer.isAwake ? CapsuleColor.sun : .coral).color : isSelected ? .black.opacity(0.5) : .white
     }
 }
 

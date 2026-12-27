@@ -330,7 +330,7 @@ struct ShortcutSettingsView: View {
                 Toggle(isOn: $searchStartsTimers) {
                     CapsuleLabel(
                         title: tr("Timer nella ricerca magica"),
-                        detail: tr("Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli."),
+                        detail: tr("Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli. Con sveglio 2 ore il Mac non si spegne da solo."),
                         detailLines: nil
                     )
                 }

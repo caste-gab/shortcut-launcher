@@ -1,12 +1,15 @@
 import Foundation
 
-/// A timer written as text, such as timer 10 min pasta, timer 1h30, or timer 5:30.
+/// A timer written as text, such as timer 10 min pasta, timer 1h30, or timer 5:30. Also how long to keep the Mac
+/// awake, such as awake 2 hours.
 public struct TimerRequest: Equatable, Sendable {
     /// Seconds. Nil when the text has no duration, or one that makes no sense.
     public let duration: TimeInterval?
     public let name: String
+    public let keepsAwake: Bool
 
     private static let keywords: Set<String> = ["timer", "temporizador"]
+    private static let awakeKeywords: Set<String> = ["sveglio", "awake", "despierto"]
     private static let longest: TimeInterval = 100 * 3600
     private static let units: [String: TimeInterval] = [
         3600: ["h", "hr", "hrs", "ora", "ore", "hour", "hours", "hora", "horas"],
@@ -16,11 +19,13 @@ public struct TimerRequest: Equatable, Sendable {
     /// Small words around a duration, which are not part of the name.
     private static let links: Set<String> = ["di", "da", "per", "e", "for", "of", "and", "de", "para", "por", "y"]
 
-    /// Nil when the text does not start with the word for a timer, in English, Italian, or Spanish.
+    /// Nil when the text does not start with the word for one of them, in English, Italian, or Spanish.
     public init?(_ text: String) {
         guard text.count <= 200 else { return nil }
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let first = words.first, Self.keywords.contains(Self.plain(first)) else { return nil }
+        guard let first = words.first.map(Self.plain) else { return nil }
+        keepsAwake = Self.awakeKeywords.contains(first)
+        guard keepsAwake || Self.keywords.contains(first) else { return nil }
 
         var rest = Array(words.dropFirst())
         var found: TimeInterval?
@@ -38,6 +43,8 @@ public struct TimerRequest: Equatable, Sendable {
         while let word = rest.first, Self.links.contains(Self.plain(word)) { rest.removeFirst() }
         while let word = rest.last, Self.links.contains(Self.plain(word)) { rest.removeLast() }
         name = rest.joined(separator: " ")
+        // It has no name: with other words it is an ordinary search.
+        if keepsAwake, !name.isEmpty { return nil }
     }
 
     /// A duration in a few characters that are the same in every language: 1 h 30 min.

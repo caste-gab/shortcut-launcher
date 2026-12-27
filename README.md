@@ -51,7 +51,7 @@ Each shortcut has a hotkey and one of these actions:
 | **Open file/folder** | Opens a file or a folder on your Mac |
 | [**Open several things**](#open-several-things) | Opens apps, websites, files, and folders together |
 | **Open browser** | Opens your default browser |
-| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, starts timers, saves notes and reminders, controls the music, and searches the web |
+| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, starts timers, keeps the Mac awake, saves notes and reminders, controls the music, and searches the web |
 | [**Convert files**](#convert-files) | Changes the format of the files selected in the Finder, makes images smaller, and joins them in a PDF |
 | [**Music**](#magic-search) | Shows what is playing on your Mac, to pause it or change track |
 | [**Terminal command**](#terminal-command) | Opens a small capsule to run commands |
@@ -80,7 +80,7 @@ Press `⌘⇧Space` in any app to open the quick search at the pointer. Type par
 
 Type `?` to see everything it can do, with an example for each thing. Press `Return` on one to start writing it.
 
-<img src="docs/images/guide.webp" width="830" alt="The search capsule with a question mark, which lists nine things it can do, and the capsule grown to show a PDF">
+<img src="docs/images/guide.webp" width="830" alt="The search capsule with a question mark, which lists ten things it can do, and the capsule grown to show a PDF">
 
 <img src="docs/images/search.webp" width="830" alt="The search capsule with the text cal, two matching apps, and a web search">
 
@@ -109,6 +109,8 @@ Decimals follow the format of your Mac, such as `2,5` or `2.5`.
 **Units.** Type an amount and the unit you want, such as `10 km to miles`, `70 kg in lb`, `30 c in f`, or `100 km/h in mph`. It works without a connection for length, weight, temperature, volume, area, speed, time, data, energy, power, pressure, and angles, with names in English, Italian, and Spanish. Cups, spoons, pints, and gallons are the American ones. Currencies are not included.
 
 **Timers.** Type `timer 10 min pasta` and press `Return` to start one: the name is optional, and `timer 10`, `timer 1h30`, and `timer 5:30` work too. Type `timer` alone to see all of them counting down, each with a ring that empties, and remove one with its ✕ or with `⌘⌫`. The time left of the next one is also in the menu bar. When a timer ends it rings for a minute, and a capsule at the top of the screen lets you stop it or start it again. You choose the sound in Settings: one of those of macOS, one you added to `~/Library/Sounds`, or none.
+
+**Keep the Mac awake.** Type `awake 2 hours` and press `Return`: the Mac and its screen stay on for that time, then everything goes back to normal without a sound. It counts down with the timers, also in the menu bar, and you can stop it with its ✕ or with `⌘⌫`. Type `awake` alone to see how long is left. A new time takes the place of the one before.
 
 **Music.** Type `music` to see what is playing, in any app: a song, a podcast, or a video, also in the browser. The **Music** action opens it at once with its hotkey, and there are buttons too:
 
@@ -207,6 +209,7 @@ The app looks for a new version every day, week, or month, or only when you ask,
 - Hotkeys work while the app is open, even with all its windows closed.
 - After an update, macOS can ask again for the permissions to read the selection in the Finder and to see your folders.
 - If a shortcut and the quick search have the same hotkey, the shortcut wins.
+- `awake` stops the Mac from sleeping by itself. It still sleeps if you close the lid or choose Sleep, and it uses more battery.
 - Timers and reminders ring while the app is open and the Mac is awake. One that ends in the meantime rings as soon as you open the app or wake the Mac.
 - macOS 27 also uses `⌘⇧Space`, to ask Siri about what is on the screen. If Siri opens instead of the quick search, choose another hotkey for it in Settings.
 - macOS has no official way to know what other apps are playing, so an update of macOS could stop this part of the app. The rest would work as before.

@@ -316,7 +316,7 @@ func checkSearch() {
     let guide = WebSearchModel(engine: .google, applications: [app], options: SearchOptions(calculates: true, startsTimers: true, takesNotes: true, findsFiles: true, keywords: SearchKeyword.starters))
     guide.query = "?"
     check(
-        describe(guide.results) == ["cal|", "\"comprare il latte|\"", "\"chiamare Anna alle 18|\"", "!fattura|!", "timer 10 min tè|timer ", "15% di 80|15% di 80", "10 km in miglia|10 km in miglia", "yt gatti|yt "],
+        describe(guide.results) == ["cal|", "\"comprare il latte|\"", "\"chiamare Anna alle 18|\"", "!fattura|!", "timer 10 min tè|timer ", "sveglio 2 ore|sveglio ", "15% di 80|15% di 80", "10 km in miglia|10 km in miglia", "yt gatti|yt "],
         "the question mark lists what the capsule can do \(describe(guide.results))"
     )
     // Each example has to do what it says.
@@ -328,6 +328,7 @@ func checkSearch() {
         case .newNote: "note"
         case .newReminder: "reminder"
         case .startTimer: "timer"
+        case .keepAwake: "awake"
         case .calculation: "calculation"
         case .conversion: "conversion"
         case .site: "site"
@@ -335,7 +336,7 @@ func checkSearch() {
         default: "search"
         }
     }
-    check(kinds == ["search", "note", "reminder", "files", "timer", "calculation", "conversion", "site"], "and every example works \(kinds)")
+    check(kinds == ["search", "note", "reminder", "files", "timer", "awake", "calculation", "conversion", "site"], "and every example works \(kinds)")
     guard case .guide(let filesItem) = guide.results[3] else { fatalError("FAIL: the files are in the guide") }
     check(filesItem.detail.contains("⌘ L"), "the guide says the hotkey that opens a file \(filesItem.detail)")
     guide.query = "??"

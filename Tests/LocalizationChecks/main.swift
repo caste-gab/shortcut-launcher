@@ -87,6 +87,8 @@ func literals(in source: String, file: String) -> [Literal] {
 
 /// Names and technical texts that are the same in every language.
 let untranslated: Set<String> = [
+    // What macOS shows to who asks it why the Mac does not sleep.
+    "Shortcut Launcher keeps the Mac awake",
     // How the app asks macOS about the music.
     "MRMediaRemoteSendCommand", "MRMediaRemoteSetElapsedTime", "JavaScript",
     // The public key of the updates.

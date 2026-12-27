@@ -105,10 +105,12 @@
 "Crea shortcut" = "Crea shortcut";
 "Crea una shortcut" = "Crea una shortcut";
 "Creo il PDF…" = "Creo il PDF…";
+"Il Mac e lo schermo restano accesi" = "Il Mac e lo schermo restano accesi";
 "Importa" = "Importa";
 "Importare %lld shortcut?" = "Importare %lld shortcut?";
 "Importare 1 shortcut?" = "Importare 1 shortcut?";
 "La nuova versione non ha la firma di chi fa l’app, quindi non l’ho installata." = "La nuova versione non ha la firma di chi fa l’app, quindi non l’ho installata.";
+"Mac sveglio" = "Mac sveglio";
 "macOS non mi dice cosa sta suonando" = "macOS non mi dice cosa sta suonando";
 "Mostra cosa suona. Invio mette in pausa" = "Mostra cosa suona. Invio mette in pausa";
 "Mostra cosa suona. Invio mette in pausa, ← e → cambiano brano." = "Mostra cosa suona. Invio mette in pausa, ← e → cambiano brano.";
@@ -122,7 +124,11 @@
 "Precedente" = "Precedente";
 "Riprendi" = "Riprendi";
 "Scrivi musica per vedere cosa suona, in qualsiasi app. Invio mette in pausa, ← e → cambiano brano, ⌘← e ⌘→ spostano di 10 secondi." = "Scrivi musica per vedere cosa suona, in qualsiasi app. Invio mette in pausa, ← e → cambiano brano, ⌘← e ⌘→ spostano di 10 secondi.";
+"Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli. Con sveglio 2 ore il Mac non si spegne da solo." = "Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli. Con sveglio 2 ore il Mac non si spegne da solo.";
 "Successivo" = "Successivo";
+"sveglio 2 ore" = "sveglio 2 ore";
+"sveglio" = "sveglio";
+"Tieni sveglio il Mac" = "Tieni sveglio il Mac";
 "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola." = "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola.";
 "È disponibile la versione %@" = "È disponibile la versione %@";
 "È la versione più recente. Ultimo controllo: %@." = "È la versione più recente. Ultimo controllo: %@.";
@@ -296,7 +302,6 @@
 "Scrivi 12*8, √16, 15% di 80 o 10 km in miglia. Invio copia il risultato." = "Scrivi 12*8, √16, 15% di 80 o 10 km in miglia. Invio copia il risultato.";
 "Scrivi cosa ricordare" = "Scrivi cosa ricordare";
 "Scrivi il nome di un file o di una cartella" = "Scrivi il nome di un file o di una cartella";
-"Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli." = "Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli.";
 "Scrivi un comando…" = "Scrivi un comando…";
 "Scuro" = "Scuro";
 "Se disattivato, il menu si chiude dopo la prima conversione riuscita." = "Se disattivato, il menu si chiude dopo la prima conversione riuscita.";

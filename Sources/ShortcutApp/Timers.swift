@@ -1,7 +1,8 @@
 import AppKit
 import ShortcutCore
 
-/// A timer, or a reminder: a timer about a note, which rings at an hour instead of after a while.
+/// A timer, or a reminder: a timer about a note, which rings at an hour instead of after a while. One that keeps
+/// the Mac awake counts down like the others, and does not ring.
 struct RunningTimer: Codable, Equatable, Identifiable {
     var id = UUID()
     let name: String
@@ -9,8 +10,11 @@ struct RunningTimer: Codable, Equatable, Identifiable {
     let end: Date
     /// The file of the note, for a reminder.
     var note: String?
+    /// Nil in the timers saved by version 0.10.0 and earlier.
+    var keepsAwake: Bool?
 
-    var title: String { name.isEmpty ? tr("Timer") : name }
+    var isAwake: Bool { keepsAwake == true }
+    var title: String { isAwake ? tr("Mac sveglio") : name.isEmpty ? tr("Timer") : name }
 
     func remaining(at date: Date) -> TimeInterval {
         max(0, end.timeIntervalSince(date))
@@ -25,6 +29,9 @@ struct RunningTimer: Codable, Equatable, Identifiable {
 extension [RunningTimer] {
     /// The timers without the reminders: the user looks at them while they count.
     var countdowns: [RunningTimer] { filter { $0.note == nil } }
+
+    /// The one that keeps the Mac awake.
+    var awake: RunningTimer? { first(where: \.isAwake) }
 
     /// When each note has a reminder.
     var reminders: [String: Date] {
@@ -60,6 +67,7 @@ final class TimerCenter: ObservableObject {
     private let now: () -> Date
     private var clock: Timer?
     private var activity: NSObjectProtocol?
+    private var awakeActivity: NSObjectProtocol?
 
     init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
         self.defaults = defaults
@@ -71,6 +79,12 @@ final class TimerCenter: ObservableObject {
 
     func start(duration: TimeInterval, name: String) {
         add(RunningTimer(name: name, duration: duration, end: now().addingTimeInterval(duration)))
+    }
+
+    /// In place of the time chosen before.
+    func keepAwake(for duration: TimeInterval) {
+        let timer = RunningTimer(name: "", duration: duration, end: now().addingTimeInterval(duration), keepsAwake: true)
+        add(timer, to: timers.filter { !$0.isAwake })
     }
 
     /// In place of the reminder the note already had.
@@ -114,7 +128,8 @@ final class TimerCenter: ObservableObject {
         let ended = timers.filter { $0.end <= date }
         guard !ended.isEmpty else { return }
         change(to: timers.filter { $0.end > date })
-        onRing(ended)
+        let ringing = ended.filter { !$0.isAwake }
+        if !ringing.isEmpty { onRing(ringing) }
     }
 
     private func change(to timers: [RunningTimer]) {
@@ -128,8 +143,23 @@ final class TimerCenter: ObservableObject {
         onTick()
     }
 
+    /// Asks macOS not to turn off the screen and not to sleep when nobody touches the Mac. macOS forgets it by itself
+    /// if the app quits.
+    private func holdAwake() {
+        let isNeeded = timers.awake.map { $0.end > now() } == true
+        if isNeeded, awakeActivity == nil {
+            awakeActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.idleDisplaySleepDisabled, .idleSystemSleepDisabled], reason: "Shortcut Launcher keeps the Mac awake"
+            )
+        } else if !isNeeded, let awakeActivity {
+            ProcessInfo.processInfo.endActivity(awakeActivity)
+            self.awakeActivity = nil
+        }
+    }
+
     /// One clock for every timer.
     private func startClock() {
+        holdAwake()
         clock?.invalidate()
         clock = nil
         guard let next = timers.nextBeat(after: now()) else {

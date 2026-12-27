@@ -105,10 +105,12 @@
 "Crea shortcut" = "Create shortcut";
 "Crea una shortcut" = "Create a shortcut";
 "Creo il PDF…" = "Creating the PDF…";
+"Il Mac e lo schermo restano accesi" = "The Mac and its screen stay on";
 "Importa" = "Import";
 "Importare %lld shortcut?" = "Import %lld shortcuts?";
 "Importare 1 shortcut?" = "Import 1 shortcut?";
 "La nuova versione non ha la firma di chi fa l’app, quindi non l’ho installata." = "The new version is not signed by the maker of the app, so it was not installed.";
+"Mac sveglio" = "Mac awake";
 "macOS non mi dice cosa sta suonando" = "macOS does not say what is playing";
 "Mostra cosa suona. Invio mette in pausa" = "Shows what is playing. Return pauses it";
 "Mostra cosa suona. Invio mette in pausa, ← e → cambiano brano." = "Shows what is playing. Return pauses it, ← and → change track.";
@@ -122,7 +124,11 @@
 "Precedente" = "Previous";
 "Riprendi" = "Play";
 "Scrivi musica per vedere cosa suona, in qualsiasi app. Invio mette in pausa, ← e → cambiano brano, ⌘← e ⌘→ spostano di 10 secondi." = "Type music to see what is playing, in any app. Return pauses it, ← and → change track, ⌘← and ⌘→ move by 10 seconds.";
+"Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli. Con sveglio 2 ore il Mac non si spegne da solo." = "Type timer 10 min pasta to start one, or just timer to see and remove them. With awake 2 hours the Mac does not go to sleep by itself.";
 "Successivo" = "Next";
+"sveglio 2 ore" = "awake 2 hours";
+"sveglio" = "awake";
+"Tieni sveglio il Mac" = "Keep the Mac awake";
 "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola." = "Version %@ is available. After the update the app opens again by itself.";
 "È disponibile la versione %@" = "Version %@ is available";
 "È la versione più recente. Ultimo controllo: %@." = "This is the latest version. Last check: %@.";
@@ -296,7 +302,6 @@
 "Scrivi 12*8, √16, 15% di 80 o 10 km in miglia. Invio copia il risultato." = "Type 12*8, √16, 15% of 80, or 10 km to miles. Return copies the result.";
 "Scrivi cosa ricordare" = "Write what to remember";
 "Scrivi il nome di un file o di una cartella" = "Write the name of a file or folder";
-"Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli." = "Type timer 10 min pasta to start one, or just timer to see and remove them.";
 "Scrivi un comando…" = "Write a command…";
 "Scuro" = "Dark";
 "Se disattivato, il menu si chiude dopo la prima conversione riuscita." = "When off, the menu closes after the first successful conversion.";

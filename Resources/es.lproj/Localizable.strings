@@ -105,10 +105,12 @@
 "Crea shortcut" = "Crear atajo";
 "Crea una shortcut" = "Crear un atajo";
 "Creo il PDF…" = "Creando el PDF…";
+"Il Mac e lo schermo restano accesi" = "El Mac y la pantalla siguen encendidos";
 "Importa" = "Importar";
 "Importare %lld shortcut?" = "¿Importar %lld atajos?";
 "Importare 1 shortcut?" = "¿Importar 1 atajo?";
 "La nuova versione non ha la firma di chi fa l’app, quindi non l’ho installata." = "La nueva versión no tiene la firma de quien hace la app, así que no se ha instalado.";
+"Mac sveglio" = "Mac despierto";
 "macOS non mi dice cosa sta suonando" = "macOS no dice qué está sonando";
 "Mostra cosa suona. Invio mette in pausa" = "Muestra lo que suena. Intro lo pausa";
 "Mostra cosa suona. Invio mette in pausa, ← e → cambiano brano." = "Muestra lo que suena. Intro lo pausa, ← y → cambian de pista.";
@@ -122,7 +124,11 @@
 "Precedente" = "Anterior";
 "Riprendi" = "Reproducir";
 "Scrivi musica per vedere cosa suona, in qualsiasi app. Invio mette in pausa, ← e → cambiano brano, ⌘← e ⌘→ spostano di 10 secondi." = "Escribe música para ver lo que suena, en cualquier app. Intro lo pausa, ← y → cambian de pista, ⌘← y ⌘→ avanzan o retroceden 10 segundos.";
+"Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli. Con sveglio 2 ore il Mac non si spegne da solo." = "Escribe timer 10 min pasta para iniciar uno, o solo timer para verlos y quitarlos. Con despierto 2 horas el Mac no entra en reposo solo.";
 "Successivo" = "Siguiente";
+"sveglio 2 ore" = "despierto 2 horas";
+"sveglio" = "despierto";
+"Tieni sveglio il Mac" = "Mantener el Mac despierto";
 "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola." = "La versión %@ está disponible. Tras actualizar, la app se vuelve a abrir sola.";
 "È disponibile la versione %@" = "La versión %@ está disponible";
 "È la versione più recente. Ultimo controllo: %@." = "Es la versión más reciente. Última comprobación: %@.";
@@ -296,7 +302,6 @@
 "Scrivi 12*8, √16, 15% di 80 o 10 km in miglia. Invio copia il risultato." = "Escribe 12*8, √16, 15% de 80 o 10 km en millas. Intro copia el resultado.";
 "Scrivi cosa ricordare" = "Escribe qué recordar";
 "Scrivi il nome di un file o di una cartella" = "Escribe el nombre de un archivo o carpeta";
-"Scrivi timer 10 min pasta per avviarne uno, o solo timer per vederli e toglierli." = "Escribe timer 10 min pasta para iniciar uno, o solo timer para verlos y quitarlos.";
 "Scrivi un comando…" = "Escribe un comando…";
 "Scuro" = "Oscuro";
 "Se disattivato, il menu si chiude dopo la prima conversione riuscita." = "Si está desactivado, el menú se cierra tras la primera conversión correcta.";

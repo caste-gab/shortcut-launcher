@@ -43,6 +43,70 @@ func checkRequests() {
     check(left == ["0:00", "0:09", "1:05", "10:00", "1:00:00", "10:00:05"], "the time left counts down to the second \(left)")
 }
 
+func checkAwakeRequests() {
+    func read(_ text: String) -> String {
+        guard let request = TimerRequest(text), request.keepsAwake else { return "-" }
+        return request.duration.map { String(Int($0)) } ?? "?"
+    }
+    let pairs = [
+        ("sveglio 2 ore", "7200"), ("Sveglio 2h", "7200"), ("sveglio 90 min", "5400"), ("sveglio per 1 ora e 30 minuti", "5400"), ("sveglio 1:30:00", "5400"),
+        ("awake 2 hours", "7200"), ("awake for 45 min", "2700"), ("despierto 3 horas", "10800"), ("sveglio", "?"), ("sveglio 0", "?"), ("sveglio 500 h", "?"),
+        ("sveglio presto", "-"), ("sveglio 2 ore presto", "-"), ("awake lyrics", "-"), ("sveglia 7", "-"), ("sempre sveglio", "-"), ("timer 2 ore", "-")
+    ]
+    let wrong = pairs.filter { read($0.0) != $0.1 }.map { "\($0.0) = \(read($0.0)), not \($0.1)" }
+    check(wrong.isEmpty, (["keeping the Mac awake is asked in three languages, and other searches are left alone"] + wrong).joined(separator: "\n  "))
+    check(TimerRequest("timer 10 min")?.keepsAwake == false, "a timer does not keep the Mac awake")
+}
+
+/// What macOS says that this program is holding.
+func assertions() -> String {
+    let process = Process(), output = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+    process.arguments = ["-g", "assertions"]
+    process.standardOutput = output
+    try! process.run()
+    let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    return text.split(separator: "\n").filter { $0.contains("pid \(getpid())(") }.joined(separator: "\n")
+}
+
+@MainActor
+func checkAwake() {
+    let suite = "TimerChecks-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var now = Date()
+    var rung: [String] = []
+    let center = TimerCenter(defaults: defaults, now: { now })
+    center.onRing = { rung += $0.map(\.name) }
+    func holds() -> Bool { ["PreventUserIdleDisplaySleep", "PreventUserIdleSystemSleep"].allSatisfy(assertions().contains) }
+    center.start(duration: 60, name: "tè")
+    check(!holds(), "a timer lets the Mac sleep")
+    center.keepAwake(for: 7_200)
+    check(holds(), "macOS says that the Mac and its screen are kept awake")
+    check(center.timers.countdowns.map(\.title) == ["tè", "Mac sveglio"] && center.timers.awake?.remaining(at: now) == 7_200, "it counts down with the timers")
+    center.keepAwake(for: 3_600)
+    check(center.timers.countdowns.count == 2 && center.timers.awake?.duration == 3_600, "a new time takes the place of the one before")
+    let reopened = TimerCenter(defaults: defaults, now: { now })
+    check(reopened.timers == center.timers, "it goes on when the app opens again")
+    reopened.remove(reopened.timers.awake!.id)
+    center.remove(center.timers.awake!.id)
+    check(!holds() && center.timers.map(\.name) == ["tè"], "removing it lets the Mac sleep again")
+    center.keepAwake(for: 30)
+    now += 31
+    center.ringDue()
+    check(!holds() && rung.isEmpty && center.timers.awake == nil, "at the end it stops by itself, without ringing")
+    now += 60
+    center.ringDue()
+    check(rung == ["tè"], "while the timers go on ringing")
+    center.keepAwake(for: 30)
+    now += 31
+    let late = TimerCenter(defaults: defaults, now: { now })
+    late.ringDue()
+    center.ringDue()
+    check(!holds() && late.timers.isEmpty, "one that ended while the app was closed leaves nothing behind")
+}
+
 @MainActor
 func checkCenter() {
     let suite = "TimerChecks-\(UUID().uuidString)"
@@ -213,7 +277,23 @@ func checkSearch() {
     check(busy.selected == .timer(pasta), "when one rings, the chosen one stays chosen")
     busy.query = "past"
     check(!busy.results.contains(.timer(pasta)), "other searches do not show the timers")
+    func awake(_ model: WebSearchModel) -> [Int] { model.results.compactMap { if case .keepAwake(let duration) = $0 { Int(duration) } else { nil } } }
+    empty.query = "sveglio 2 ore"
+    check(awake(empty) == [7_200] && empty.selection == 0 && starts(empty).isEmpty, "Return keeps the Mac awake for the time that was written")
+    empty.query = "sveglio"
+    check(awake(empty) == [1_800, 3_600, 7_200], "the word alone offers some times")
+    let still = RunningTimer(name: "", duration: 7_200, end: now + 7_200, keepsAwake: true)
+    let both = model([tea, still])
+    both.query = "sveglio"
+    check(both.results.first == .timer(still) && !both.results.contains(.timer(tea)), "and shows first the one that is running, without the timers")
+    both.query = "timer"
+    check(both.results.prefix(2).map(\.id) == [SearchResult.timer(tea).id, SearchResult.timer(still).id], "the timers show it with them")
+    let guide = WebSearchModel(engine: .google, applications: [], options: SearchOptions(calculates: true, startsTimers: true, takesNotes: true, controlsMusic: true, findsFiles: true, keywords: SearchKeyword.starters))
+    guide.query = "?"
+    check(guide.results.contains { if case .guide(let item) = $0 { item.text == "sveglio " } else { false } } && CGFloat(guide.results.count) * WebSearchModel.rowHeight < guide.size.height, "the guide speaks of it, and has room for every row")
     let off = model([pasta], on: false)
+    off.query = "sveglio 2 ore"
+    check(off.results.map(\.id) == ["web"], "with the timers off this word too is ordinary text")
     off.query = "timer 10"
     check(off.results.map(\.id) == ["web"], "with the timers off the word is ordinary text")
 }
@@ -295,6 +375,15 @@ func checkAlert() {
     check(center.timers.map(\.name) == [""] && panels().count == 1, "the ✕ removes its timer")
     press(36, "\r")
     check(center.timers.count == 1 && panels().isEmpty, "Return on a running timer closes the capsule without removing it")
+    search.toggle(text: "sveglio 2 ore") { _ in }
+    settle()
+    press(36, "\r")
+    check(center.timers.awake?.duration == 7_200 && panels().isEmpty && assertions().contains("PreventUserIdleDisplaySleep"), "Return keeps the Mac awake and closes the capsule")
+    search.toggle(text: "sveglio") { _ in }
+    settle()
+    press(51, "\u{7F}", .command)
+    check(center.timers.awake == nil && !assertions().contains("PreventUserIdleDisplaySleep"), "⌘⌫ lets it sleep again")
+    search.close()
 }
 
 MainActor.assumeIsolated {
@@ -305,7 +394,9 @@ MainActor.assumeIsolated {
         exit(0)
     }
     checkRequests()
+    checkAwakeRequests()
     checkCenter()
+    checkAwake()
     checkReminders()
     checkBeats()
     checkRealReminder()
