@@ -1,4 +1,4 @@
-"NSAppleEventsUsageDescription" = "Shortcut Launcher legge il file selezionato in Finder per convertirlo senza chiedere di sceglierlo di nuovo.";
+"NSAppleEventsUsageDescription" = "Shortcut Launcher legge il file selezionato in Finder per convertirlo senza chiedere di sceglierlo di nuovo, e svuota il Cestino quando glielo chiedi.";
 "NSDocumentsFolderUsageDescription" = "Shortcut Launcher mostra i tuoi documenti nella ricerca, se hai attivato i file.";
 "NSDesktopFolderUsageDescription" = "Shortcut Launcher mostra nella ricerca i file della tua Scrivania, se hai attivato i file.";
 "NSDownloadsFolderUsageDescription" = "Shortcut Launcher mostra i tuoi download nella ricerca, se hai attivato i file.";

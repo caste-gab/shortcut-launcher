@@ -57,6 +57,7 @@ struct ShortcutSettingsView: View {
     @AppStorage(SearchOptions.timersKey) private var searchStartsTimers = true
     @AppStorage(SearchOptions.notesKey) private var searchTakesNotes = true
     @AppStorage(SearchOptions.musicKey) private var searchControlsMusic = true
+    @AppStorage(SearchOptions.macKey) private var searchControlsMac = true
     @AppStorage(TimerSound.key) private var timerSound = TimerSound.value(from: .standard)
     @AppStorage(SearchOptions.filesKey) private var searchFindsFiles = false
     @AppStorage(AppLook.key) private var look = AppLook.initial
@@ -369,6 +370,17 @@ struct ShortcutSettingsView: View {
                     )
                 }
                 .modifier(SettingCapsule(systemImage: "music.note", color: .leaf))
+            }
+
+            section("Mac") {
+                Toggle(isOn: $searchControlsMac) {
+                    CapsuleLabel(
+                        title: tr("Il Mac nella ricerca magica"),
+                        detail: tr("Scrivi chiudi e il nome di un’app, oppure blocca, stop, tema scuro o svuota cestino. Con batteria, disco e ip vedi come sta. Solo mac li mostra tutti."),
+                        detailLines: nil
+                    )
+                }
+                .modifier(SettingCapsule(systemImage: "desktopcomputer", color: .sky))
             }
 
             section(tr("Appunti")) {

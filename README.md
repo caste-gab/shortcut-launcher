@@ -51,7 +51,7 @@ Each shortcut has a hotkey and one of these actions:
 | **Open file/folder** | Opens a file or a folder on your Mac |
 | [**Open several things**](#open-several-things) | Opens apps, websites, files, and folders together |
 | **Open browser** | Opens your default browser |
-| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, calculates, converts units, starts timers, keeps the Mac awake, saves notes and reminders, controls the music, and searches the web |
+| [**Magic search**](#magic-search) | Finds apps, shortcuts, and files, opens websites, calculates, converts units, starts timers, saves notes and reminders, controls the music and the Mac, and searches the web |
 | [**Convert files**](#convert-files) | Changes the format of the files selected in the Finder, makes images smaller, and joins them in a PDF |
 | [**Music**](#magic-search) | Shows what is playing on your Mac, to pause it or change track |
 | [**Terminal command**](#terminal-command) | Opens a small capsule to run commands |
@@ -67,6 +67,8 @@ Run a shortcut with its hotkey, from the quick search, from the menu bar icon, o
 Click **+**, choose an action, then click the hotkey and press the combination you want. You can hold several modifiers together, such as `⌘⌥⌃P`.
 
 The hotkey that opens an app also hides it: press it once and the app comes to the front, press it again and it goes away. You can turn this off in Settings.
+
+Drag a shortcut up or down to put the list in the order you want. The menu bar and the quick search follow it too. If you delete one by mistake, click **Undo** at the bottom of the window, or press `⌘Z`: it comes back in its place.
 
 ### Open several things
 
@@ -84,11 +86,13 @@ Type `?` to see everything it can do, with an example for each thing. Press `Ret
 
 <img src="docs/images/search.webp" width="830" alt="The search capsule with the text cal, two matching apps, and a web search">
 
-Type a few letters to see up to five matching apps and shortcuts, followed by a web search. Apps are found in every language you use on your Mac, and system apps such as the Finder are included.
+Type a few letters to see up to five matching apps and shortcuts, followed by a web search. Apps are found in every language you use on your Mac, and system apps such as the Finder are included. What you open most from here comes first: the app counts it only on your Mac.
 
 The web search uses Google, DuckDuckGo, Bing, Ecosia, Brave Search, or Qwant. You choose which in Settings.
 
 Hold `⌘` while you press `Return` or click to show an app or a file in the Finder instead of opening it.
+
+**Open a website.** Type its address, such as `apple.com` or `localhost:3000`, and press `Return`.
 
 **Search a website.** Start with a keyword to search a website directly: `yt cats` looks for cats on YouTube. `yt`, `wiki`, and `maps` are ready to use, and you can change them or add your own in Settings. To add a website, search for `%s` on it and copy the address of the results page.
 
@@ -111,6 +115,22 @@ Decimals follow the format of your Mac, such as `2,5` or `2.5`.
 **Timers.** Type `timer 10 min pasta` and press `Return` to start one: the name is optional, and `timer 10`, `timer 1h30`, and `timer 5:30` work too. Type `timer` alone to see all of them counting down, each with a ring that empties, and remove one with its ✕ or with `⌘⌫`. The time left of the next one is also in the menu bar. When a timer ends it rings for a minute, and a capsule at the top of the screen lets you stop it or start it again. You choose the sound in Settings: one of those of macOS, one you added to `~/Library/Sounds`, or none.
 
 **Keep the Mac awake.** Type `awake 2 hours` and press `Return`: the Mac and its screen stay on for that time, then everything goes back to normal without a sound. It counts down with the timers, also in the menu bar, and you can stop it with its ✕ or with `⌘⌫`. Type `awake` alone to see how long is left. A new time takes the place of the one before.
+
+**Quit an app.** Type `quit` and a few letters of its name, such as `quit cal`, and press `Return`. Type `quit` alone to see all the apps that are open, with the one you are using first. An app with something to save still asks you.
+
+**Control the Mac.** Type one of these and press `Return`, or type `mac` to see them all:
+
+| Type | To |
+| --- | --- |
+| `lock` | Lock the screen |
+| `sleep` | Put the Mac to sleep |
+| `dark mode`, `light mode` | Change the theme of macOS |
+| `empty trash` | Empty the Trash, after you press `Return` a second time |
+| `battery` | See how much is left, and for how long |
+| `disk` | See how much space is free |
+| `ip` | See the address of your Mac in the network, and copy it |
+
+<img src="docs/images/mac.webp" width="830" alt="The search capsule with the word mac, which shows the battery, the free space, the address, and the commands, and the capsule with the word quit, which lists the open apps">
 
 **Music.** Type `music` to see what is playing, in any app: a song, a podcast, or a video, also in the browser. The **Music** action opens it at once with its hotkey, and there are buttons too:
 
@@ -147,7 +167,7 @@ Each note is a Markdown file (`.md`), which you can also open with other apps. I
 
 **Reminders.** Write when in a note, such as `"call Anna at 6 pm`, `"dentist on Monday at 10`, `"visit January 5 at 9 am`, or `"cake in 20 minutes`, and press `Return`: the note is saved, and at that time the app rings and shows it at the top of the screen, where you can stop it or ask for 10 more minutes. The row says the day and the hour it understood; the one below saves the note alone. You can write it in English, Italian, or Spanish, whatever the language of the app. The notes that are about to ring come first in the list, and an open note shows its reminder, with a ✕ to remove it.
 
-**Files and folders.** Turn them on in Settings, then start with `!` to look only for files: `!report july` finds `Report_2026_July.pdf`. The search covers your whole home folder, and any part of the name is enough. Add the name of a folder to narrow it down, such as `!readme website`. The capsule shows up to eight files, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
+**Files and folders.** Turn them on in Settings, then start with `!` to look only for files: `!report july` finds `Report_2026_July.pdf`. The search covers your whole home folder, and any part of the name is enough. Add the name of a folder to narrow it down, such as `!readme website`. The capsule shows ten files at a time, with the folder they are in. macOS asks for permission to see Documents, Desktop, and Downloads.
 
 Press `Return` or click a file to look at it without opening it: the capsule grows and shows it. Scroll, or press Space and `⇧Space`, to see all of a long one, and use `↑` and `↓` for the other files. `⌘L` opens the file in its app (you can choose another hotkey in Settings), `⌘Return` shows it in the Finder, and `Esc` goes back to the list. Folders open in the Finder.
 
@@ -178,6 +198,7 @@ The new file is saved next to the original, and nothing is overwritten. GPS posi
 
 Write a command and read its output in the same capsule. It stays in the folder you moved to with `cd`, and your earlier commands stay visible until you close it.
 
+- `↑` and `↓` bring back the commands you have already run, also in an earlier capsule. The app forgets them when you quit it, and never writes them on the disk.
 - `⌘.` stops the running command, `clear` empties the capsule, and `Esc` closes it.
 - If you close the capsule while a command is running, the command goes on and its result appears when it ends.
 
@@ -210,6 +231,8 @@ The app looks for a new version every day, week, or month, or only when you ask,
 - After an update, macOS can ask again for the permissions to read the selection in the Finder and to see your folders.
 - If a shortcut and the quick search have the same hotkey, the shortcut wins.
 - `awake` stops the Mac from sleeping by itself. It still sleeps if you close the lid or choose Sleep, and it uses more battery.
+- The first time you empty the Trash, macOS asks whether the app can use the Finder. The Finder can also ask you to confirm, if its own warning is on.
+- macOS has no official way for an app to lock the screen or to change the theme, so an update of macOS could stop these two. The rest would work as before.
 - Timers and reminders ring while the app is open and the Mac is awake. One that ends in the meantime rings as soon as you open the app or wake the Mac.
 - macOS 27 also uses `⌘⇧Space`, to ask Siri about what is on the screen. If Siri opens instead of the quick search, choose another hotkey for it in Settings.
 - macOS has no official way to know what other apps are playing, so an update of macOS could stop this part of the app. The rest would work as before.

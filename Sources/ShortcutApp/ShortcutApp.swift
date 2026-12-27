@@ -5,29 +5,10 @@ import ShortcutCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-@main
-@MainActor
-enum ShortcutMain {
-    private static var appDelegate: ShortcutAppDelegate?
-
-    static func main() {
-        let application = NSApplication.shared
-        application.setActivationPolicy(
-            DockIconPreference.activationPolicy(
-                showInDock: DockIconPreference.value(from: .standard)
-            )
-        )
-        let delegate = ShortcutAppDelegate()
-        appDelegate = delegate
-        application.delegate = delegate
-        application.run()
-    }
-}
-
 @MainActor
 final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = ShortcutAppModel()
-    private var window: NSWindow?
+    private var mainWindow: MainWindow?
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var settingsShortcutMonitor: Any?
@@ -38,7 +19,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         model.onLanguageChange = { [weak self] in self?.updateLanguage() }
         model.onLookChange = { [weak self] in
             // What is inside the windows changes by itself.
-            [self?.window, self?.settingsWindow].compactMap { $0 }.forEach(CapsuleStyle.apply)
+            [self?.mainWindow?.window, self?.settingsWindow].compactMap { $0 }.forEach(CapsuleStyle.apply)
         }
         model.onLaunchFailure = { [weak self] in self?.showMainWindow(nil) }
         model.updateNotifications.onOpen = { [weak self] in self?.showUpdates(nil) }
@@ -48,6 +29,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             self?.model.settingsPage = .search
             self?.showSettings(nil)
         }
+        model.webSearch.onProblem = { [weak self] in self?.model.showProblem($0) }
         model.timers.onTick = { [weak self] in self?.showTimeLeft() }
         showTimeLeft()
         settingsShortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -55,20 +37,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             self?.showSettings(nil)
             return nil
         }
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = tr("Le tue shortcut")
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(
-            rootView: ShortcutHomeView(model: model) { [weak self] in self?.showSettings(nil) }
-        )
-        CapsuleStyle.apply(to: window)
-        window.center()
-        self.window = window
+        mainWindow = MainWindow(model: model) { [weak self] in self?.showSettings(nil) }
         showMainWindow(nil)
     }
 
@@ -145,7 +114,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     private func updateLanguage() {
         configureMainMenu()
         configureStatusMenu()
-        window?.title = tr("Le tue shortcut")
+        mainWindow?.window.title = tr("Le tue shortcut")
         settingsWindow?.title = tr("Impostazioni")
     }
 
@@ -189,7 +158,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     }
 
     @objc private func showMainWindow(_ sender: Any?) {
-        window?.makeKeyAndOrderFront(nil)
+        mainWindow?.window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
 
@@ -302,6 +271,14 @@ final class ShortcutAppModel: ObservableObject {
     @Published var searchText = ""
     @Published private(set) var shortcutListOrder: ShortcutListOrder = .current
     @Published var shortcutToDelete: ShortcutDefinition?
+    /// Deleted a moment ago: the window offers to put it back.
+    @Published private(set) var deletedShortcut: ShortcutDefinition?
+    private var deletedPlace = 0
+    private var hidingOffer: Task<Void, Never>?
+    /// For ⌘Z in the main window: a deleted shortcut comes back, also later, and a moved one returns to its place.
+    let undoManager = UndoManager()
+    /// Told before a step of the list is added for ⌘Z.
+    var onListStep: (() -> Void)?
     @Published private(set) var launchesAtLogin = SMAppService.mainApp.status == .enabled
     @Published private(set) var loginItemNeedsApproval = SMAppService.mainApp.status == .requiresApproval
     @Published private(set) var fileAccessIsRefused = false
@@ -318,17 +295,16 @@ final class ShortcutAppModel: ObservableObject {
         shortcutListOrder = shortcutListOrder.next
     }
 
-    init() {
+    static let support = URL.applicationSupportDirectory.appendingPathComponent("ShortcutLauncherV2", isDirectory: true)
+
+    init(support supportURL: URL = support) {
         let applicationCatalog = ApplicationCatalog()
         self.applicationCatalog = applicationCatalog
         let timers = TimerCenter()
         self.timers = timers
-        let supportURL = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ShortcutLauncherV2", isDirectory: true)
         let notes = NoteBook(support: supportURL)
         self.notes = notes
-        webSearch = WebSearchCoordinator(timers: timers, notes: notes, catalog: applicationCatalog)
+        webSearch = WebSearchCoordinator(timers: timers, notes: notes, catalog: applicationCatalog, history: LaunchHistory())
         let timerAlert = TimerAlertCoordinator(startAgain: timers.again)
         self.timerAlert = timerAlert
         timers.onRing = timerAlert.show
@@ -470,12 +446,81 @@ final class ShortcutAppModel: ObservableObject {
     }
 
     func delete(_ shortcut: ShortcutDefinition) {
-        guard let store else { return }
+        guard let store, let index = shortcuts.firstIndex(where: { $0.id == shortcut.id }) else { return }
         do {
             try store.delete(id: shortcut.id)
             shortcuts = store.shortcuts
             updateHotKeyError(hotKeys.unregister(shortcutID: shortcut.id))
             activateQuickSearch()
+            onListStep?()
+            undoManager.registerUndo(withTarget: self) { $0.restore(shortcut, at: index) }
+            offerBack(shortcut, at: index)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Long enough to notice a mistake. After that there is still ⌘Z.
+    private func offerBack(_ shortcut: ShortcutDefinition, at index: Int) {
+        deletedShortcut = shortcut
+        deletedPlace = index
+        hidingOffer?.cancel()
+        hidingOffer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { self?.deletedShortcut = nil }
+        }
+    }
+
+    /// The button that puts back the last deleted shortcut.
+    func undoDelete() {
+        if let deletedShortcut { restore(deletedShortcut, at: deletedPlace) }
+    }
+
+    private func restore(_ shortcut: ShortcutDefinition, at index: Int) {
+        guard let store else { return }
+        if deletedShortcut?.id == shortcut.id { deletedShortcut = nil }
+        guard !shortcuts.contains(where: { $0.id == shortcut.id }) else {
+            // The button has already put it back: ⌘Z goes on to the step before.
+            if undoManager.isUndoing { Task { undoManager.undo() } }
+            return
+        }
+        do {
+            try store.restore(shortcut, at: index)
+            shortcuts = store.shortcuts
+            refreshHotKeys()
+            if undoManager.isUndoing { undoManager.registerUndo(withTarget: self) { $0.delete(shortcut) } }
+        } catch {
+            let owner = shortcuts.first { $0.hotKey == shortcut.hotKey }
+            errorMessage = owner.map {
+                tr("Non posso rimettere «\(shortcut.name)»: \(shortcut.hotKey.displayText) ora avvia «\($0.name)». Cambia quella hotkey e riprova.")
+            } ?? error.localizedDescription
+            // Undo has used its step, but the user can free the keys and try again.
+            Task { undoManager.registerUndo(withTarget: self) { $0.restore(shortcut, at: index) } }
+        }
+    }
+
+    /// Not while the list shows only what was searched.
+    var canReorder: Bool {
+        shortcuts.count > 1 && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Puts a shortcut in another place of the list as it is on the screen, which becomes the order of the user.
+    func move(_ id: UUID, to index: Int) {
+        var ids = filteredShortcuts.map(\.id)
+        guard canReorder, let old = ids.firstIndex(of: id), ids.indices.contains(index), index != old else { return }
+        ids.insert(ids.remove(at: old), at: index)
+        reorder(ids)
+    }
+
+    private func reorder(_ ids: [UUID]) {
+        guard let store else { return }
+        let before = shortcuts.map(\.id)
+        do {
+            try store.reorder(ids)
+            shortcuts = store.shortcuts
+            shortcutListOrder = .current
+            onListStep?()
+            undoManager.registerUndo(withTarget: self) { $0.reorder(before) }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -552,6 +597,12 @@ final class ShortcutAppModel: ObservableObject {
 
     func dismissError() {
         errorMessage = nil
+    }
+
+    /// For what was asked outside the main window, which may be closed.
+    func showProblem(_ message: String) {
+        errorMessage = message
+        onLaunchFailure?()
     }
 
     func importShortcuts() {

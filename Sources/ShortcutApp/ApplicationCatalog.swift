@@ -11,7 +11,7 @@ struct InstalledApplication: Identifiable, Equatable, Sendable {
     var id: URL { url }
 }
 
-/// The apps installed on this Mac. Nothing about them is saved or sent anywhere.
+/// The apps installed on this Mac. The list is not saved or sent anywhere.
 @MainActor
 final class ApplicationCatalog: ObservableObject {
     /// What the Finder shows as "Applications", the user's own folder, and what macOS keeps elsewhere:
@@ -92,24 +92,33 @@ final class ApplicationCatalog: ObservableObject {
     }
 }
 
-/// The five apps that match best: the exact name, then names that start with the search,
-/// then names with a word that starts with it.
-func matchingApplications(_ applications: [InstalledApplication], query: String) -> [InstalledApplication] {
+/// The five apps that match best, in the order of `launchOrder`, then by name. `uses` says how much each one is opened,
+/// by its path.
+func matchingApplications(
+    _ applications: [InstalledApplication], query: String, uses: [String: Double] = [:]
+) -> [InstalledApplication] {
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !term.isEmpty else { return [] }
 
     return applications.enumerated()
         .compactMap { offset, application in
             launchRank(of: [application.name] + application.otherNames, for: term)
-                .map { (rank: $0, offset: offset, application: application) }
+                .map { (order: launchOrder(rank: $0, uses: uses[application.url.path]), offset: offset, application: application) }
         }
         .sorted {
-            if $0.rank != $1.rank { return $0.rank < $1.rank }
+            if $0.order != $1.order { return $0.order < $1.order }
             let order = $0.application.name.localizedCaseInsensitiveCompare($1.application.name)
             return order == .orderedSame ? $0.offset < $1.offset : order == .orderedAscending
         }
         .prefix(5)
         .map(\.application)
+}
+
+/// Sorts what to launch, the lowest first: the exact name, then what the user opens more, then names that start with
+/// the search, then names with a word that starts with it. To come before the start of a name, a word in the middle of
+/// another one has to be opened ten times as much.
+func launchOrder(rank: Int, uses: Double?) -> (Int, Double, Int) {
+    (rank < 0 ? 0 : 1, -(uses ?? 0) * (rank > 0 ? 1 : 10), rank)
 }
 
 /// How well something to launch answers a search, by the best of its names: -1 when it is the whole name.

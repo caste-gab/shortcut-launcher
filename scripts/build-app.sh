@@ -44,13 +44,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.11.0</string>
+    <string>0.12.0</string>
     <key>CFBundleVersion</key>
-    <string>15</string>
+    <string>16</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Shortcut Launcher reads the file selected in the Finder to convert it without asking you to choose it again.</string>
+    <string>Shortcut Launcher reads the file selected in the Finder to convert it without asking you to choose it again, and empties the Trash when you ask.</string>
     <key>NSDocumentsFolderUsageDescription</key>
     <string>Shortcut Launcher shows your documents in the search, if you turned files on.</string>
     <key>NSDesktopFolderUsageDescription</key>
@@ -67,7 +67,7 @@ PLIST
 
 # macOS needs a complete signature to show the notifications of the app.
 # The hardened runtime keeps the code of other programs out of the app, and out of the permissions
-# given to it. It allows only what is written here: asking the Finder for the selected file.
+# given to it. It allows only what is written here: asking the Finder for the selected file, or to empty the Trash.
 cat > "$STAGE/entitlements.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

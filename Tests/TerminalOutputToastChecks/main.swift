@@ -208,6 +208,46 @@ enum TerminalOutputToastChecks {
             "session text can be selected and copies as plain text"
         )
 
+        // MARK: Commands of before
+
+        let history = TerminalHistory()
+        func newSession(draft: String = "") -> TerminalCommandCapsuleModel {
+            TerminalCommandCapsuleModel(initialCommand: draft, history: history, onSubmit: { _ in })
+        }
+        func submit(_ command: String, in session: TerminalCommandCapsuleModel) {
+            session.command = command
+            session.submit()
+            session.finish(with: .failed(""))
+        }
+        let first = newSession()
+        check(first.recall(by: -1) && first.command.isEmpty, "without commands the arrow does nothing, and does not reach the text")
+        for command in ["ls", " pwd ", "pwd", "clear", "  ", "echo ciao"] { submit(command, in: first) }
+        first.command = "git st"
+        func recalled(_ steps: Int..., in session: TerminalCommandCapsuleModel) -> [String] {
+            steps.map { _ = session.recall(by: $0); return session.command }
+        }
+        check(
+            recalled(-1, -1, -1, -1, in: first) == ["echo ciao", "pwd", "ls", "ls"],
+            "the up arrow goes back through the commands, once for each one that is repeated"
+        )
+        check(
+            recalled(1, 1, 1, 1, in: first) == ["pwd", "echo ciao", "git st", "git st"],
+            "the down arrow comes back to what the user was writing"
+        )
+        _ = recalled(-1, -1, in: first)
+        submit(first.command, in: first)
+        check(recalled(-1, -1, in: first) == ["pwd", "echo ciao"], "a command that is used again is the last one")
+        let second = newSession(draft: "make")
+        check(
+            recalled(-1, 1, in: second) == ["pwd", "make"],
+            "a new session remembers the commands of the others, and keeps its draft"
+        )
+        second.command = "sleep 9"
+        second.submit()
+        check(!second.recall(by: -1), "while a command runs there is nothing to write")
+        for index in 0..<300 { history.add("comando \(index)") }
+        check(history.commands.count == 200 && history.commands.last == "comando 299", "only the last 200 commands are kept")
+
         // MARK: Size
 
         let compact = TerminalCapsuleMetrics(scale: 1)
@@ -448,6 +488,43 @@ enum TerminalOutputToastChecks {
         check(shows("picked-up"), "clicking a late result keeps its session open")
         try await run("exit")
         check(visiblePanel == nil, "typing exit closes the capsule")
+
+        /// Through the window, like a real key.
+        func pressArrow(up isUp: Bool) async throws {
+            guard let panel = visiblePanel else { return }
+            let character = String(UnicodeScalar(isUp ? NSUpArrowFunctionKey : NSDownArrowFunctionKey)!)
+            panel.sendEvent(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber, context: nil, characters: character, charactersIgnoringModifiers: character,
+                isARepeat: false, keyCode: isUp ? 126 : 125
+            )!)
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        var field: NSTextView? { visiblePanel?.firstResponder as? NSTextView }
+        open()
+        try await Task.sleep(for: .milliseconds(300))
+        // At once, like who writes fast: the field and what Return runs must stay the same.
+        field?.insertText("bozza", replacementRange: NSRange(location: 0, length: 0))
+        try await pressArrow(up: true)
+        check(
+            field?.string == "sleep 0.6; echo picked-up" && field?.selectedRange() == NSRange(location: 25, length: 0),
+            "in a new capsule the up arrow writes the last command, with the cursor after it \(field?.string ?? "-") \(field?.selectedRange() ?? NSRange())"
+        )
+        field?.insertText("!", replacementRange: field!.selectedRange())
+        try await Task.sleep(for: .milliseconds(100))
+        try await pressArrow(up: true)
+        check(field?.string == "sleep 0.6; echo late-result", "it can be changed, and the arrow goes on to the one before")
+        try await pressArrow(up: false)
+        try await pressArrow(up: false)
+        check(
+            field?.string == "bozza" && field?.selectedRange() == NSRange(location: 5, length: 0),
+            "the down arrow brings back what was there"
+        )
+        try await pressArrow(up: true)
+        _ = try await press("\r", keyCode: 36)
+        let ranAgain = try await waitUntil(5) { shows("\npicked-up") }
+        check(ranAgain, "Return runs a command of before")
+        coordinator.dismissCurrent()
 
         open()
         try await Task.sleep(for: .milliseconds(200))

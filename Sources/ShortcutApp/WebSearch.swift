@@ -59,12 +59,14 @@ struct SearchOptions: Equatable {
     static let timersKey = "searchTimers"
     static let notesKey = "searchNotes"
     static let musicKey = "searchMusic"
+    static let macKey = "searchMac"
     static let filesKey = "searchFiles"
 
     var calculates = false
     var startsTimers = false
     var takesNotes = false
     var controlsMusic = false
+    var controlsMac = false
     var findsFiles = false
     var keywords: [SearchKeyword] = []
     var openFileHotKey = OpenFileHotKey.initial
@@ -77,6 +79,7 @@ struct SearchOptions: Equatable {
             startsTimers: defaults.object(forKey: timersKey) as? Bool ?? true,
             takesNotes: defaults.object(forKey: notesKey) as? Bool ?? true,
             controlsMusic: defaults.object(forKey: musicKey) as? Bool ?? true,
+            controlsMac: defaults.object(forKey: macKey) as? Bool ?? true,
             findsFiles: defaults.bool(forKey: filesKey),
             keywords: SearchKeyword.value(from: defaults),
             openFileHotKey: OpenFileHotKey.value(from: defaults)
@@ -100,8 +103,7 @@ struct GuideItem: Equatable {
         }
         var items = item("magnifyingglass", .pink, "cal", tr("Trova app e shortcut, o cerca su \(engine.title)"), "")
         if options.takesNotes {
-            items += item("square.and.pencil", .sun, tr("\"comprare il latte"), tr("Salva un appunto. Solo \" li mostra tutti"), "\"")
-            items += item("bell.fill", .coral, tr("\"chiamare Anna alle 18"), tr("Salva un appunto e te lo ricorda"), "\"")
+            items += item("square.and.pencil", .sun, tr("\"chiamare Anna alle 18"), tr("Salva un appunto. Con un’ora, te lo ricorda"), "\"")
         }
         items += item(
             "folder", .sun, tr("!fattura"), options.findsFiles ? tr("Trova file e cartelle. Invio li mostra, \(options.openFileHotKey.displayText) li apre") : tr("Trova file e cartelle: attivali nelle Impostazioni"),
@@ -110,12 +112,13 @@ struct GuideItem: Equatable {
         if options.startsTimers { items += item("timer", .coral, tr("timer 10 min tè"), tr("Avvia un timer. Solo timer li mostra tutti"), "timer" + " ") }
         if options.startsTimers { items += item("cup.and.saucer.fill", .sun, tr("sveglio 2 ore"), tr("Il Mac e lo schermo restano accesi"), tr("sveglio") + " ") }
         if options.controlsMusic { items += item("music.note", .leaf, tr("musica"), tr("Mostra cosa suona. Invio mette in pausa"), tr("musica")) }
-        if options.calculates {
-            items += item("equal", .sun, tr("15% di 80"), tr("Calcola, anche √16 e 2^10. Invio copia"), tr("15% di 80"))
-            items += item("equal", .sun, tr("10 km in miglia"), tr("Converte le unità di misura"), tr("10 km in miglia"))
-        }
+        if options.calculates { items += item("equal", .sun, tr("15% di 80"), tr("Calcola, e converte 10 km in miglia"), tr("15% di 80")) }
         if let keyword = options.keywords.first {
             items += item("text.magnifyingglass", .pink, "\(keyword.word) \(tr("gatti"))", tr("Cerca su \(keyword.title)"), keyword.word + " ")
+        }
+        if options.controlsMac {
+            items += item("xmark", .coral, tr("chiudi Safari"), tr("Chiude un’app. Solo chiudi le mostra tutte"), tr("chiudi") + " ")
+            items += item("desktopcomputer", .sky, "mac", tr("Blocca, stop, tema, cestino, batteria, disco, ip"), "mac")
         }
         return items
     }
@@ -137,7 +140,11 @@ enum SearchResult: Identifiable, Equatable {
     case notesFolder(URL)
     case shortcut(ShortcutDefinition)
     case application(InstalledApplication)
+    case quit(OpenApplication)
+    case command(MacCommand)
+    case status(MacStatus)
     case file(FoundFile)
+    case address(text: String, url: URL)
     case web(text: String, url: URL)
 
     var id: String {
@@ -156,19 +163,28 @@ enum SearchResult: Identifiable, Equatable {
         case .notesFolder: "notes-folder"
         case .shortcut(let shortcut): "shortcut-\(shortcut.id)"
         case .application(let application): application.url.path
+        case .quit(let application): "quit-\(application.id)"
+        case .command(let command): "command-\(command.rawValue)"
+        case .status(.battery): "battery"
+        case .status(.disk): "disk"
+        case .status(.address(let address, let network)): "ip-\(address)-\(network)"
         case .file(let file): file.id
+        case .address: "address"
         case .web: "web"
         }
     }
 
-    /// What the result opens: an app, a file, or a web page. The others do something else.
+    /// What the result opens: an app, a file, a web page, or a page of the System Settings. The others do something else.
     var url: URL? {
         switch self {
         case .guide, .calculation, .conversion, .startTimer, .keepAwake, .timer, .newNote, .newReminder, .note, .restoreNote, .shortcut, .music: nil
+        case .quit, .command, .status(.address): nil
         case .application(let application): application.url
         case .file(let file): file.url
         case .notesFolder(let url): url
-        case .site(_, _, let url), .web(_, let url): url
+        case .status(.battery): URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")
+        case .status(.disk): URL(string: "x-apple.systempreferences:com.apple.settings.Storage")
+        case .site(_, _, let url), .address(_, let url), .web(_, let url): url
         }
     }
 
@@ -190,14 +206,14 @@ enum SearchResult: Identifiable, Equatable {
     var isInFinder: Bool {
         switch self {
         case .application, .file: true
-        case .guide, .site, .calculation, .conversion, .startTimer, .keepAwake, .timer, .music, .newNote, .newReminder, .note, .restoreNote, .notesFolder, .shortcut, .web: false
+        default: false
         }
     }
 }
 
 /// What the capsule says in place of the results.
 enum SearchMessage {
-    case writeName, reading, nothingFound, writeNote, noteNotSaved, nothingPlaying, musicUnreadable
+    case writeName, reading, nothingFound, writeNote, noteNotSaved, nothingPlaying, musicUnreadable, noBattery, noNetwork
 
     var text: String {
         switch self {
@@ -208,6 +224,8 @@ enum SearchMessage {
         case .noteNotSaved: tr("Non riesco a scrivere nella cartella degli appunti")
         case .nothingPlaying: tr("Non c’è niente in riproduzione")
         case .musicUnreadable: tr("macOS non mi dice cosa sta suonando")
+        case .noBattery: tr("Questo Mac non ha una batteria")
+        case .noNetwork: tr("Il Mac non è in una rete")
         }
     }
 }
@@ -216,7 +234,7 @@ enum SearchMessage {
 final class WebSearchModel: ObservableObject {
     static let rowHeight: CGFloat = 40
     static let listInset: CGFloat = 6
-    /// The rows in sight. More files can be reached by scrolling, the other results always fit.
+    /// The rows in sight. The others are reached by scrolling: it happens with the files and the open apps.
     private static let mostRows = 10
     /// Offered when the user has not written how long.
     private static let usualDurations: [TimeInterval] = [5 * 60, 10 * 60, 25 * 60]
@@ -233,6 +251,10 @@ final class WebSearchModel: ObservableObject {
     let scale: CapsuleScale
     private let shortcuts: [ShortcutDefinition]
     private let files: FileIndex
+    private let mac: MacControl
+    /// How much the user opens each app and shortcut, by the identifier of its result.
+    private let uses: [String: Double]
+    private var askedAt = Date.distantPast
     private var fileSearch: Task<Void, Never>?
     private var fileReading: Task<Void, Never>?
     private var isReadingFiles = false
@@ -243,6 +265,8 @@ final class WebSearchModel: ObservableObject {
     @Published private(set) var selection = 0
     /// How many rows the capsule has room for.
     @Published private var rows = 0
+    /// The command that waits for a second Return, because nothing can undo it.
+    @Published private(set) var confirming: MacCommand?
     /// While ⌘ is held, an app or a file is shown in the Finder instead of being opened.
     @Published var isCommandDown = false
     /// The note the user is writing, in place of the results.
@@ -253,6 +277,7 @@ final class WebSearchModel: ObservableObject {
         didSet {
             guard query != oldValue else { return }
             hasMoved = false
+            confirming = nil
             fileSearch?.cancel()
             fileSearch = nil
             // Only when they are needed: they may be in a folder that macOS asks about.
@@ -297,7 +322,9 @@ final class WebSearchModel: ObservableObject {
         shortcuts: [ShortcutDefinition] = [],
         options: SearchOptions = SearchOptions(),
         scale: CapsuleScale = CapsuleScale(),
-        files: FileIndex = FileIndex()
+        files: FileIndex = FileIndex(),
+        mac: MacControl = .mac,
+        uses: [String: Double] = [:]
     ) {
         self.engine = engine
         self.applications = applications
@@ -305,6 +332,8 @@ final class WebSearchModel: ObservableObject {
         self.options = options
         self.scale = scale
         self.files = files
+        self.mac = mac
+        self.uses = uses
     }
 
     deinit {
@@ -345,9 +374,22 @@ final class WebSearchModel: ObservableObject {
     func moveSelection(by offset: Int) {
         guard !results.isEmpty else { return }
         hasMoved = true
+        confirming = nil
         selection = (selection + offset + results.count) % results.count
         // The other files can be looked at without going back.
         if preview != nil, case .file(let file) = selected { preview = file }
+    }
+
+    /// Whether the command can start. What cannot be undone asks first, and the answer has to come a moment later:
+    /// a double click is not one.
+    func confirms(_ command: MacCommand) -> Bool {
+        guard command == .emptyTrash else { return true }
+        guard confirming == command else {
+            confirming = command
+            askedAt = Date()
+            return false
+        }
+        return Date().timeIntervalSince(askedAt) > 0.6
     }
 
     func show(_ file: FoundFile) {
@@ -425,24 +467,26 @@ final class WebSearchModel: ObservableObject {
                 results = []
                 return message = nil
             }
-            results = matchingShortcutsAndApplications(shortcuts, applications, query: text) + [web].compactMap { $0 }
+            results = launchable(text) + [web].compactMap { $0 }
             if case .item(let item) = player { results.insert(.music(item), at: 0) }
         } else if let site = site(for: text) {
             // The user said where to search: only the ordinary search is left as an alternative.
             results = [site, web].compactMap { $0 }
         } else if options.startsTimers, let request = TimerRequest(text) {
-            results = results(for: request)
-                + matchingShortcutsAndApplications(shortcuts, applications, query: text)
-                + [web].compactMap { $0 }
+            results = results(for: request) + launchable(text) + [web].compactMap { $0 }
+        } else if options.controlsMac, let request = MacRequest(text) {
+            results = request == .everything
+                ? launchable(text) + results(for: request) + [web].compactMap { $0 }
+                : results(for: request) + launchable(text) + [web].compactMap { $0 }
         } else {
-            results = [result(of: text)].compactMap { $0 }
-                + matchingShortcutsAndApplications(shortcuts, applications, query: text)
-                + [web].compactMap { $0 }
+            // After what has the same name: some apps are called like their site.
+            let address = webAddress(in: text).map { SearchResult.address(text: text, url: $0) }
+            results = [result(of: text)].compactMap { $0 } + launchable(text) + [address, web].compactMap { $0 }
         }
         message = switch player {
         case .nothing where isAboutMusic: .nothingPlaying
         case .unreadable where isAboutMusic: .musicUnreadable
-        default: isAboutNotes && results.isEmpty ? .writeNote : nil
+        default: isAboutNotes && results.isEmpty ? .writeNote : missing(for: text)
         }
         selection = results.firstIndex { $0.id == id } ?? 0
         fitRows()
@@ -454,6 +498,42 @@ final class WebSearchModel: ObservableObject {
             return .site(text: search, keyword: keyword, url: url)
         }
         return nil
+    }
+
+    private func launchable(_ text: String) -> [SearchResult] {
+        matchingShortcutsAndApplications(shortcuts, applications, query: text, uses: uses)
+    }
+
+    /// An open app that is not found leaves an ordinary search.
+    private func results(for request: MacRequest) -> [SearchResult] {
+        switch request {
+        case .quit(let name):
+            let open = mac.openApplications(applications)
+            guard !name.isEmpty else { return open.map(SearchResult.quit) }
+            return open.enumerated()
+                .compactMap { offset, application in
+                    launchRank(of: [application.name] + application.otherNames, for: name).map { (rank: $0, offset: offset, application: application) }
+                }
+                .sorted { ($0.rank, $0.offset) < ($1.rank, $1.offset) }
+                .map { .quit($0.application) }
+        case .command(let command): return [.command(command)]
+        case .status(let kind): return mac.status(kind).map(SearchResult.status)
+        case .everything:
+            // First what changes nothing: "mac" is also the start of a search.
+            let commands = MacCommand.allCases.filter { $0 != (mac.isDark() ? .dark : .light) }
+            return MacStatusKind.allCases.flatMap(mac.status).map(SearchResult.status) + commands.map(SearchResult.command)
+        }
+    }
+
+    /// What this Mac does not have, when the user asks how it is.
+    private func missing(for text: String) -> SearchMessage? {
+        guard options.controlsMac, case .status(let kind) = MacRequest(text),
+              !results.contains(where: { if case .status = $0 { true } else { false } }) else { return nil }
+        return switch kind {
+        case .battery: .noBattery
+        case .address: .noNetwork
+        case .disk: nil
+        }
     }
 
     /// A new timer comes first when its duration is known, otherwise after the ones that are running.
@@ -515,22 +595,25 @@ final class WebSearchModel: ObservableObject {
 }
 
 /// The five shortcuts and apps that match best, in one list. A shortcut that only opens a listed app would
-/// say the same thing twice, and the search does not offer itself.
+/// say the same thing twice, and the search does not offer itself. `uses` says how much each result is opened.
 @MainActor
 func matchingShortcutsAndApplications(
-    _ shortcuts: [ShortcutDefinition], _ applications: [InstalledApplication], query: String
+    _ shortcuts: [ShortcutDefinition], _ applications: [InstalledApplication], query: String, uses: [String: Double] = [:]
 ) -> [SearchResult] {
-    let applications = matchingApplications(applications, query: query)
+    let applications = matchingApplications(applications, query: query, uses: uses)
     let paths = Set(applications.map(\.url.path))
-    let ranked = shortcuts.compactMap { shortcut -> (rank: Int, result: SearchResult)? in
-        if case .openApplication(let path) = shortcut.action, paths.contains(path) { return nil }
-        guard shortcut.action != .searchWeb, let rank = launchRank(of: [shortcut.name], for: query) else { return nil }
-        return (rank, .shortcut(shortcut))
-    } + applications.compactMap { application in
-        launchRank(of: [application.name] + application.otherNames, for: query).map { ($0, .application(application)) }
+    var found: [(order: (Int, Double, Int), result: SearchResult)] = []
+    func add(_ result: SearchResult, names: [String]) {
+        guard let rank = launchRank(of: names, for: query) else { return }
+        found.append((launchOrder(rank: rank, uses: uses[result.id]), result))
     }
-    return ranked.enumerated()
-        .sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
+    for shortcut in shortcuts where shortcut.action != .searchWeb {
+        if case .openApplication(let path) = shortcut.action, paths.contains(path) { continue }
+        add(.shortcut(shortcut), names: [shortcut.name])
+    }
+    for application in applications { add(.application(application), names: [application.name] + application.otherNames) }
+    return found.enumerated()
+        .sorted { $0.element.order == $1.element.order ? $0.offset < $1.offset : $0.element.order < $1.element.order }
         .prefix(5)
         .map(\.element.result)
 }
@@ -548,9 +631,14 @@ final class WebSearchCoordinator {
     private let timers: TimerCenter
     private let notes: NoteBook
     private let music: NowPlayingCenter
+    private let mac: MacControl
     private let catalog: ApplicationCatalog
+    /// Without one the search does not learn what the user opens.
+    private let history: LaunchHistory?
     /// To turn on something that the guide shows.
     var openSettings: @MainActor () -> Void = {}
+    /// Told what to say when the Mac does not do what it was asked, after the capsule is closed.
+    var onProblem: @MainActor (String) -> Void = { _ in }
     private let files: FileIndex
     private var updates: Set<AnyCancellable> = []
     private var removedReminders: [String: RunningTimer] = [:]
@@ -571,7 +659,9 @@ final class WebSearchCoordinator {
         notes: NoteBook,
         catalog: ApplicationCatalog,
         files: FileIndex = FileIndex(),
-        music: NowPlayingCenter? = nil
+        music: NowPlayingCenter? = nil,
+        mac: MacControl = .mac,
+        history: LaunchHistory? = nil
     ) {
         presenter = FloatingCapsulePresenter(pointerLocation: pointerLocation)
         self.engine = engine
@@ -584,6 +674,8 @@ final class WebSearchCoordinator {
         self.catalog = catalog
         self.files = files
         self.music = music ?? NowPlayingCenter()
+        self.mac = mac
+        self.history = history
     }
 
     /// Something to show at once, also when it is off in the search.
@@ -606,7 +698,8 @@ final class WebSearchCoordinator {
         if start == .music { options.controlsMusic = true }
         let model = WebSearchModel(
             engine: engine(), applications: catalog.applications, shortcuts: shortcuts, options: options,
-            scale: presenter.scale(chosen: size(), fitting: WebSearchModel.largestSize), files: files
+            scale: presenter.scale(chosen: size(), fitting: WebSearchModel.largestSize), files: files, mac: mac,
+            uses: history?.scores() ?? [:]
         )
         self.model = model
         model.timers = timers.timers.countdowns
@@ -662,6 +755,8 @@ final class WebSearchCoordinator {
             case .note(let note, _) where !modifiers.contains(.command):
                 model.openNote = NoteEditorModel(note: notes.current(note) ?? note, notes: notes)
                 return
+            case .command(let command):
+                guard model.confirms(command) else { return }
             default: break
             }
             // A shortcut may open another capsule, which needs the keyboard.
@@ -672,13 +767,20 @@ final class WebSearchCoordinator {
             case .startTimer(let duration, let name): timers.start(duration: duration, name: name)
             case .keepAwake(let duration): timers.keepAwake(for: duration)
             case .note(let note, _): copy(note.text.trimmingCharacters(in: .newlines))
-            case .shortcut(let shortcut): onRun(shortcut.id)
+            case .shortcut(let shortcut):
+                history?.add(result.id)
+                onRun(shortcut.id)
             case .music(let item): item.applicationURL.map(onOpen)
+            case .quit(let application): if !mac.quit(application) { onProblem(tr("Non riesco a chiudere \(application.name).")) }
+            case .command(let command): mac.run(command) { [weak self] in self?.onProblem($0) }
+            case .status(.address(let address, _)): copy(address)
             // Return on a running timer only closes the capsule: removing it by mistake would be easy.
-            case .guide, .timer, .newNote, .newReminder, .restoreNote, .notesFolder, .site, .application, .file, .web: break
+            case .guide, .timer, .newNote, .newReminder, .restoreNote, .notesFolder, .site, .application, .status, .file, .address, .web: break
             }
             guard let url = result.url else { return }
-            if modifiers.contains(.command), result.isInFinder { showInFinder(url) } else { onOpen(url) }
+            if modifiers.contains(.command), result.isInFinder { return showInFinder(url) }
+            if case .application = result { history?.add(result.id) }
+            onOpen(url)
         }
         let openOutside: @MainActor (FoundFile) -> Void = { [weak self] file in
             self?.close()
@@ -730,6 +832,8 @@ final class WebSearchCoordinator {
                 // Pressed twice by mistake, it must not open what the user is only looking at.
                 case 36 where model.preview != nil && !event.modifierFlags.contains(.command): break
                 case 76 where model.preview != nil && !event.modifierFlags.contains(.command): break
+                // Held down, it is not an answer either.
+                case 36 where event.isARepeat && model.confirming != nil, 76 where event.isARepeat && model.confirming != nil: break
                 case 36, 76: if let result = model.selected { open(result, event.modifierFlags) }
                 default: return false
                 }
@@ -890,6 +994,7 @@ struct WebSearchView: View {
                                     engine: model.engine,
                                     isSelected: index == model.selection,
                                     isCommandDown: model.isCommandDown,
+                                    isAsking: model.confirming.map { result == .command($0) } == true,
                                     remove: { remove(result) }
                                 ) {
                                     open(result)
@@ -931,6 +1036,8 @@ private struct SearchResultRow: View {
     let engine: SearchEngine
     let isSelected: Bool
     let isCommandDown: Bool
+    /// Waits for a second Return.
+    let isAsking: Bool
     let remove: () -> Void
     let open: () -> Void
     // The pointer only highlights: the capsule opens under it, so it must not change what Return opens.
@@ -1010,6 +1117,22 @@ private struct SearchResultRow: View {
                     icon(NSWorkspace.shared.icon(forFile: application.url.path))
                     CapsuleLabel(title: application.name)
                     kind(isCommandUsed ? tr("Mostra nel Finder") : tr("App"))
+                case .quit(let application):
+                    if let url = application.url {
+                        icon(NSWorkspace.shared.icon(forFile: url.path))
+                    } else {
+                        CapsuleChip(systemImage: "xmark", color: .coral, isSelected: isSelected)
+                    }
+                    CapsuleLabel(title: application.name)
+                    kind(tr("Chiudi app"))
+                case .command(let command):
+                    CapsuleChip(systemImage: isAsking ? "exclamationmark" : command.systemImage, color: isAsking ? .coral : .sky, isSelected: isSelected)
+                    CapsuleLabel(title: isAsking ? tr("Eliminare tutto per sempre?") : command.title)
+                    if isAsking { kind(tr("Invio conferma")) }
+                case .status(let status):
+                    CapsuleChip(systemImage: status.systemImage, color: .sky, isSelected: isSelected)
+                    CapsuleLabel(title: status.title, detail: status.detail)
+                    kind(result.url == nil ? tr("Copia") : tr("Impostazioni"))
                 case .file(let file):
                     icon(file.icon)
                     // The folder tells apart files with the same name. Its end says more than its start.
@@ -1026,6 +1149,10 @@ private struct SearchResultRow: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if isCommandUsed { kind(tr("Mostra nel Finder")) }
+                case .address(let text, _):
+                    CapsuleChip(systemImage: "link", color: .sky, isSelected: isSelected)
+                    CapsuleLabel(title: text)
+                    kind(tr("Apri sito"))
                 case .web(let text, _):
                     CapsuleChip(systemImage: "globe", color: .sky, isSelected: isSelected)
                     CapsuleLabel(title: text)
@@ -1094,6 +1221,39 @@ private struct SearchResultRow: View {
             .font(.system(size: scale.font(11)))
             .foregroundStyle(CapsuleStyle.secondaryText)
             .fixedSize()
+    }
+}
+
+private extension MacCommand {
+    var title: String {
+        switch self {
+        case .lock: tr("Blocca lo schermo")
+        case .sleep: tr("Metti il Mac in stop")
+        case .dark: tr("Passa al tema scuro")
+        case .light: tr("Passa al tema chiaro")
+        case .emptyTrash: tr("Svuota il cestino")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .lock: "lock.fill"
+        case .sleep: "powersleep"
+        case .dark: "circle.lefthalf.filled"
+        case .light: "sun.max.fill"
+        case .emptyTrash: "trash.fill"
+        }
+    }
+}
+
+private extension MacStatus {
+    var systemImage: String {
+        switch self {
+        case .battery(_, .charging): "battery.100percent.bolt"
+        case .battery(let level, _): "battery.\([0, 25, 50, 75, 100].min { abs($0 - level) < abs($1 - level) } ?? 100)percent"
+        case .disk: "internaldrive.fill"
+        case .address: "network"
+        }
     }
 }
 

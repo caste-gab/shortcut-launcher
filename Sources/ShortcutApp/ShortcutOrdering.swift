@@ -17,7 +17,7 @@ enum ShortcutListOrder {
 
     var title: String {
         switch self {
-        case .current: tr("Ordine attuale")
+        case .current: tr("Il tuo")
         case .nameAscending: "A–Z"
         case .nameDescending: "Z–A"
         case .actionType: tr("Tipo di azione")

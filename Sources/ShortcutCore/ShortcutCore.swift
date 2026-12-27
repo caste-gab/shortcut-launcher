@@ -326,6 +326,24 @@ public final class ShortcutStore {
         try save(updated)
     }
 
+    /// Puts back a deleted shortcut in its place. What it opens may be gone meanwhile: it comes back as it was.
+    public func restore(_ shortcut: ShortcutDefinition, at index: Int) throws {
+        guard !shortcuts.contains(where: { $0.id == shortcut.id }) else { throw ShortcutError.duplicateShortcutID }
+        try validate(shortcut, allowingStaleLocalPaths: true)
+        try validateUniqueHotKey(shortcut.hotKey)
+        var updated = shortcuts
+        updated.insert(shortcut, at: min(max(index, 0), updated.count))
+        try save(updated)
+    }
+
+    /// Puts the shortcuts in this order. Those it does not name stay at the end, as they were.
+    public func reorder(_ ids: [UUID]) throws {
+        let places = Dictionary(zip(ids, ids.indices), uniquingKeysWith: { first, _ in first })
+        try save(shortcuts.enumerated()
+            .sorted { (places[$0.element.id] ?? ids.count, $0.offset) < (places[$1.element.id] ?? ids.count, $1.offset) }
+            .map(\.element))
+    }
+
     public func exportData() throws -> Data {
         try JSONEncoder().encode(shortcuts)
     }

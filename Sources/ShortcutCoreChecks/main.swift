@@ -269,6 +269,40 @@ expectError({
 }, "deleting a missing shortcut is rejected")
 check(deletionStore.shortcuts == [kept], "failed delete leaves the in-memory list unchanged")
 
+try deletionStore.restore(removed, at: 0)
+check(
+    deletionStore.shortcuts == [removed, kept] && (try? ShortcutStore(fileURL: deletionStoreURL))?.shortcuts == [removed, kept],
+    "a deleted shortcut comes back in its place, and is saved"
+)
+expectError({ try deletionStore.restore(removed, at: 0) }, "a shortcut that is there cannot come back twice")
+try deletionStore.delete(id: removed.id)
+let replacement = try deletionStore.create(
+    name: "Same keys",
+    action: .openWebsite(url: "https://example.net"),
+    hotKey: removed.hotKey
+)
+expectError({ try deletionStore.restore(removed, at: 0) }, "nor when its hotkey has gone to another one")
+check(deletionStore.shortcuts == [kept, replacement], "a refused return changes nothing")
+let gone = ShortcutDefinition(
+    name: "Gone",
+    action: .openItem(path: directory.appendingPathComponent("gone.txt").path),
+    hotKey: ShortcutHotKey(keyCode: 46, modifiers: .option)
+)
+try deletionStore.restore(gone, at: 99)
+check(deletionStore.shortcuts.last == gone, "it comes back also when its file is gone or the list has become shorter")
+
+try deletionStore.reorder([gone.id, kept.id, replacement.id])
+check(
+    deletionStore.shortcuts == [gone, kept, replacement]
+        && (try? ShortcutStore(fileURL: deletionStoreURL))?.shortcuts == [gone, kept, replacement],
+    "the shortcuts keep the order chosen by the user"
+)
+try deletionStore.reorder([replacement.id, UUID(), replacement.id])
+check(
+    deletionStore.shortcuts == [replacement, gone, kept],
+    "an order that does not name every shortcut never loses one"
+)
+
 let failedDeletionDirectory = directory.appendingPathComponent("failed-deletion", isDirectory: true)
 let failedDeletionStore = try ShortcutStore(
     fileURL: failedDeletionDirectory.appendingPathComponent("shortcuts.json")

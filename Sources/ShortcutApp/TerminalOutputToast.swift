@@ -188,6 +188,23 @@ struct TerminalCapsulePlacement {
     }
 }
 
+/// The commands of every session since the app is open, to call them back with the arrows. They are never written on
+/// the disk: a command can contain a password.
+@MainActor
+final class TerminalHistory {
+    private static let most = 200
+    /// The last one is at the end.
+    private(set) var commands: [String] = []
+
+    nonisolated init() {}
+
+    func add(_ command: String) {
+        let command = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard commands.last != command else { return }
+        commands = (commands + [command]).suffix(Self.most)
+    }
+}
+
 /// A terminal session: commands run one after the other and share the folder they leave behind.
 @MainActor
 final class TerminalCommandCapsuleModel: ObservableObject {
@@ -212,17 +229,24 @@ final class TerminalCommandCapsuleModel: ObservableObject {
     var onSizeChange: @MainActor () -> Void = {}
     var onExit: @MainActor () -> Void = {}
 
+    private let history: TerminalHistory
+    /// The place in the history of the command in the field. Nil while the user writes a new one.
+    private var recalled: Int?
+    /// What the user was writing before going back in the history.
+    private var draft = ""
     private let onSubmit: @MainActor (TerminalCommandRequest) -> Void
     private var interruption: TerminalCommandInterruption?
 
     init(
         initialCommand: String,
         metrics: TerminalCapsuleMetrics = TerminalCapsuleMetrics(scale: 1),
+        history: TerminalHistory = TerminalHistory(),
         onSubmit: @escaping @MainActor (TerminalCommandRequest) -> Void
     ) {
         command = initialCommand
         state = .input(errorMessage: nil)
         self.metrics = metrics
+        self.history = history
         self.onSubmit = onSubmit
     }
 
@@ -232,6 +256,7 @@ final class TerminalCommandCapsuleModel: ObservableObject {
         guard case .input = state else { return }
         let submitted = command
         command = ""
+        recalled = nil
         switch submitted.trimmingCharacters(in: .whitespacesAndNewlines) {
         case "":
             // The error takes the place of the placeholder, which only shows in an empty field.
@@ -242,6 +267,7 @@ final class TerminalCommandCapsuleModel: ObservableObject {
         case "exit":
             onExit()
         default:
+            history.add(submitted)
             let interruption = TerminalCommandInterruption()
             self.interruption = interruption
             entries.append(TerminalSessionEntry(folder: workingDirectory, command: submitted))
@@ -253,6 +279,20 @@ final class TerminalCommandCapsuleModel: ObservableObject {
                 interruption: interruption
             ))
         }
+    }
+
+    /// Writes in the field the command before (-1) or after (1), and at the end what the user was writing.
+    /// False when there is no field to write in.
+    func recall(by step: Int) -> Bool {
+        guard case .input = state else { return false }
+        let commands = history.commands
+        let place = recalled ?? commands.count
+        let next = min(max(place + step, 0), commands.count)
+        guard next != place else { return true }
+        if recalled == nil { draft = command }
+        recalled = next == commands.count ? nil : next
+        command = recalled.map { commands[$0] } ?? draft
+        return true
     }
 
     func interrupt() {
@@ -290,6 +330,7 @@ final class TerminalCommandCapsuleCoordinator {
     private let pointerLocation: @MainActor () -> CGPoint
     private let outputDuration: Duration
     private let previewDuration: Duration
+    private let history = TerminalHistory()
     /// Lives while the capsule is open or its command is still running.
     private var model: TerminalCommandCapsuleModel?
     private var window: FloatingCapsulePanel?
@@ -322,7 +363,7 @@ final class TerminalCommandCapsuleCoordinator {
             return
         }
         dismissCurrent()
-        let model = TerminalCommandCapsuleModel(initialCommand: initialCommand, onSubmit: onSubmit)
+        let model = TerminalCommandCapsuleModel(initialCommand: initialCommand, history: history, onSubmit: onSubmit)
         model.onSizeChange = { [weak self] in self?.resizePanel() }
         model.onExit = { [weak self] in self?.dismissCurrent() }
         present(model, takesKeyboard: true)
@@ -382,10 +423,22 @@ final class TerminalCommandCapsuleCoordinator {
         let placement = placementAtPointer()
         self.placement = placement
         let panel = FloatingCapsulePanel(contentRect: panelFrame(for: model, at: placement))
-        panel.onKeyDown = { [weak self] event in
-            guard event.keyCode == 53 else { return false }
-            self?.dismissCurrent()
-            return true
+        panel.onKeyDown = { [weak self, weak panel] event in
+            switch event.keyCode {
+            case 53:
+                self?.dismissCurrent()
+                return true
+            case 125, 126:
+                // Only while writing: in the text of the session the arrows move the selection.
+                guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+                      let field = panel?.firstResponder as? NSTextView, field.isFieldEditor,
+                      model.recall(by: event.keyCode == 126 ? -1 : 1) else { return false }
+                // Written here as if it were typed: SwiftUI would do it later, and Return could run something else.
+                field.insertText(model.command, replacementRange: NSRange(location: 0, length: field.string.utf16.count))
+                return true
+            default:
+                return false
+            }
         }
         // Clicking a result that would close by itself continues its session.
         panel.onBecomeKey = { [weak self] in self?.cancelDismissal() }

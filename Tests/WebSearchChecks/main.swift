@@ -269,13 +269,15 @@ func checkOptions() async throws {
     defer { defaults.removePersistentDomain(forName: suite) }
     let first = SearchOptions.value(from: defaults)
     check(
-        first.calculates && first.startsTimers && first.takesNotes && first.controlsMusic && !first.findsFiles && first.keywords == SearchKeyword.starters,
-        "at first calculations, timers, notes, and music are on, files are off, and there are some keywords"
+        first.calculates && first.startsTimers && first.takesNotes && first.controlsMusic && first.controlsMac && !first.findsFiles
+            && first.keywords == SearchKeyword.starters,
+        "at first calculations, timers, notes, music, and the Mac are on, files are off, and there are some keywords"
     )
     defaults.set(false, forKey: SearchOptions.calculationsKey)
     defaults.set(false, forKey: SearchOptions.timersKey)
     defaults.set(false, forKey: SearchOptions.notesKey)
     defaults.set(false, forKey: SearchOptions.musicKey)
+    defaults.set(false, forKey: SearchOptions.macKey)
     defaults.set(true, forKey: SearchOptions.filesKey)
     SearchKeyword.save([], to: defaults)
     check(SearchOptions.value(from: defaults) == SearchOptions(calculates: false, findsFiles: true), "every choice is remembered, also having no keywords")

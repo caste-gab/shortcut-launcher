@@ -24,7 +24,7 @@ enum ShortcutOrderingChecks {
         )
         check(
             [current, .nameAscending, .nameDescending, .actionType].map(\.title)
-                == ["Ordine attuale", "A–Z", "Z–A", "Tipo di azione"],
+                == ["Il tuo", "A–Z", "Z–A", "Tipo di azione"],
             "each order exposes its accessible Italian label"
         )
 

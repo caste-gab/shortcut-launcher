@@ -112,11 +112,9 @@ extension NowPlayingCenter.Player {
         }
     )
 
-    /// Part of macOS, but not promised to the apps: when something is missing, the music is left alone.
+    /// When something is missing, the music is left alone.
     private static func function<Function>(_ name: String, as type: Function.Type) -> Function? {
-        guard let library = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY),
-              let symbol = dlsym(library, name) else { return nil }
-        return unsafeBitCast(symbol, to: type)
+        systemFunction(name, in: "MediaRemote", as: type)
     }
 
     @Sendable

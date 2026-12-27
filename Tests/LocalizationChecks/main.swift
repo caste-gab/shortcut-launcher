@@ -90,7 +90,10 @@ let untranslated: Set<String> = [
     // What macOS shows to who asks it why the Mac does not sleep.
     "Shortcut Launcher keeps the Mac awake",
     // How the app asks macOS about the music.
-    "MRMediaRemoteSendCommand", "MRMediaRemoteSetElapsedTime", "JavaScript",
+    "MediaRemote", "MRMediaRemoteSendCommand", "MRMediaRemoteSetElapsedTime", "JavaScript",
+    // The same for the screen and the theme, and two names that do not change with the language.
+    "AppleInterfaceStyle", "Dark", "SACLockScreenImmediate", "SLSSetAppearanceThemeLegacy", "SkyLight", "CGSSessionScreenIsLocked",
+    "Mac", "VPN",
     // The public key of the updates.
     "YdPLku3RToArN/7xZcoyI5zFhJpFO2kq9XKxsuEw6Gw=",
     // The updates: names in the property list of an app, the request to GitHub, and the command that reopens the app.
@@ -133,10 +136,10 @@ func checkTranslations(root: URL) throws {
     let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
         .compactMap { $0 as? URL }
         // The commands sent to the shell and to the Finder, the names of the units, and the words
-        // that say when in the three languages,
+        // that the user writes in the three languages,
         // are not read by the user.
         .filter { $0.pathExtension == "swift" && !$0.path.contains("Checks/")
-            && !["TerminalCommandRunner.swift", "FinderSelectedFile.swift", "NowPlayingScript.swift", "UnitNames.swift", "ReminderRequest.swift"].contains($0.lastPathComponent) }
+            && !["TerminalCommandRunner.swift", "FinderSelectedFile.swift", "NowPlayingScript.swift", "UnitNames.swift", "ReminderRequest.swift", "MacRequest.swift", "FinderTrash.swift"].contains($0.lastPathComponent) }
     check(files.count > 20, "the source code is found")
     let texts = try files.flatMap {
         literals(in: try String(contentsOf: $0, encoding: .utf8), file: $0.lastPathComponent)

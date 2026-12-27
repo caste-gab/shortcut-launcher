@@ -3,11 +3,12 @@ import SwiftUI
 
 struct ShortcutHomeView: View {
     @ObservedObject var model: ShortcutAppModel
+    @StateObject private var dragState = ShortcutDragState()
     let openSettings: () -> Void
     @AppStorage(AppLanguage.key) private var language = AppLanguage.automatic
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if model.store == nil {
                 CapsuleMessage(
                     systemImage: "exclamationmark.triangle.fill",
@@ -25,7 +26,14 @@ struct ShortcutHomeView: View {
                     shortcutList
                 }
             }
+            if let deleted = model.deletedShortcut {
+                DeletedShortcutBar(name: deleted.name, undo: model.undoDelete)
+                    .padding(.top, CapsuleStyle.spacing)
+                    .padding([.horizontal, .bottom], CapsuleStyle.windowMargin)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        .animation(Motion.isOn ? .easeOut(duration: 0.2) : nil, value: model.deletedShortcut)
         // Draws every text again in the new language.
         .id(language)
         .padding(.top, 4)
@@ -132,24 +140,37 @@ struct ShortcutHomeView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.bottom, 32)
         } else {
-            ScrollView {
-                LazyVStack(spacing: CapsuleStyle.spacing) {
-                    ForEach(model.filteredShortcuts) { shortcut in
-                        ShortcutCapsule(
-                            shortcut: shortcut,
-                            summary: actionSummary(shortcut.action),
-                            run: { run(shortcut) },
-                            edit: { model.beginEditing(shortcut) },
-                            delete: { model.requestDelete(shortcut) }
-                        )
+            let shortcuts = model.filteredShortcuts
+            ScrollViewReader { scroll in
+                ScrollView {
+                    // Not a lazy one: it would drop the row that is dragged once its first place is out of sight.
+                    VStack(spacing: CapsuleStyle.spacing) {
+                        ForEach(Array(shortcuts.enumerated()), id: \.element.id) { index, shortcut in
+                            ShortcutCapsule(
+                                shortcut: shortcut,
+                                summary: actionSummary(shortcut.action),
+                                run: { run(shortcut) },
+                                move: model.canReorder ? { model.move(shortcut.id, to: index + $0) } : nil,
+                                edit: { model.beginEditing(shortcut) },
+                                delete: { model.requestDelete(shortcut) }
+                            )
+                            .modifier(DraggableRow(
+                                state: dragState, ids: shortcuts.map(\.id), index: index, isEnabled: model.canReorder,
+                                scrollTo: { id in withAnimation(Motion.isOn ? .easeOut(duration: 0.16) : nil) { scroll.scrollTo(id) } },
+                                move: model.move
+                            ))
+                        }
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(ShortcutDragState.space)).minY } action: { dragState.top = $0 }
+                    .padding(.horizontal, CapsuleStyle.windowMargin)
+                    .padding(.bottom, CapsuleStyle.windowMargin)
                 }
-                .padding(.horizontal, CapsuleStyle.windowMargin)
-                .padding(.bottom, CapsuleStyle.windowMargin)
+                // A scroll bar would make the capsules narrower than the one above them.
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dragState.height = $0 }
+                .coordinateSpace(.named(ShortcutDragState.space))
             }
-            // A scroll bar would make the capsules narrower than the one above them.
-            .scrollIndicators(.never)
-            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
@@ -229,10 +250,32 @@ private struct SearchCapsule<Actions: View>: View {
     }
 }
 
+/// Says what was deleted, with the way to have it back.
+private struct DeletedShortcutBar: View {
+    let name: String
+    let undo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            CapsuleChip(systemImage: "trash.fill", color: .coral)
+            CapsuleLabel(title: tr("«\(name)» eliminata"))
+            Button(tr("Annulla (modifica)"), action: undo)
+                .buttonStyle(CapsuleButtonStyle())
+                .help("⌘Z")
+        }
+        .padding(.horizontal, CapsuleStyle.inset)
+        .frame(height: CapsuleStyle.height)
+        .modifier(CapsuleRowSurface())
+        .onAppear { AccessibilityNotification.Announcement(tr("«\(name)» eliminata")).post() }
+    }
+}
+
 private struct ShortcutCapsule: View {
     let shortcut: ShortcutDefinition
     let summary: String
     let run: () -> Void
+    /// Up (-1) or down (1) in the list. Nil while the order cannot change.
+    let move: ((Int) -> Void)?
     let edit: () -> Void
     let delete: () -> Void
     @StateObject private var hover = CapsuleHover()
@@ -256,6 +299,14 @@ private struct ShortcutCapsule: View {
             .buttonStyle(.plain)
             .contentShape(.focusEffect, Capsule())
             .accessibilityHint(tr("Esegue questa shortcut"))
+            .accessibilityActions {
+                // For who cannot drag.
+                if let move {
+                    Button(tr("Sposta su")) { move(-1) }
+                    Button(tr("Sposta giù")) { move(1) }
+                }
+            }
+            .help(move == nil ? "" : tr("Trascina per cambiare l’ordine"))
             .padding(.trailing, 6)
 
             Button(action: edit) {
