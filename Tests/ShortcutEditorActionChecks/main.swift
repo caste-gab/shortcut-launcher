@@ -144,7 +144,7 @@ enum ShortcutEditorActionChecks {
         let hotKey = ShortcutHotKey(keyCode: 0, modifiers: .command, keyLabel: "A")
         let fixed: [ShortcutActionChoice: String] = [
             .browser: "Apri browser", .webSearch: "Ricerca magica",
-            .convertFile: "Converti file", .terminalCommand: "Comando Terminale"
+            .convertFile: "Converti file", .music: "Musica", .terminalCommand: "Comando Terminale"
         ]
         for choice in ShortcutActionChoice.allCases {
             let editor = ShortcutEditorModel(existing: nil)
@@ -320,8 +320,8 @@ enum ShortcutEditorActionChecks {
         checkSeveralThings()
         checkHotKeyRecording()
         check(
-            ShortcutActionChoice.allCases.count == 8,
-            "editor offers application, website, file, several things, browser, web search, conversion, and terminal actions"
+            ShortcutActionChoice.allCases.count == 9,
+            "editor offers application, website, file, several things, browser, web search, conversion, music, and terminal actions"
         )
 
         let terminalChoice = ShortcutActionChoice.allCases.first {

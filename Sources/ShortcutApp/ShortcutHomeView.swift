@@ -177,6 +177,8 @@ struct ShortcutHomeView: View {
             return ShortcutActionChoice.webSearch.title
         case .convertFile:
             return tr("Converti file")
+        case .controlMusic:
+            return tr("Musica")
         case .runTerminalCommand:
             return tr("Comando Terminale")
         }

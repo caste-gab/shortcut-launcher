@@ -33,7 +33,7 @@ struct ApplicationToggle {
         let application: URL? = switch action {
         case .openApplication(let path): URL(fileURLWithPath: path)
         case .openDefaultBrowser: browser()
-        case .openWebsite, .openItem, .openTogether, .searchWeb, .convertFile, .runTerminalCommand: nil
+        case .openWebsite, .openItem, .openTogether, .searchWeb, .convertFile, .controlMusic, .runTerminalCommand: nil
         }
         // Compared by identifier: macOS keeps some apps, such as Safari, in another place than the one it shows.
         guard let application, let identifier = Bundle(url: application)?.bundleIdentifier,

@@ -77,6 +77,7 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
     case openDefaultBrowser
     case searchWeb
     case convertFile
+    case controlMusic
     case runTerminalCommand(command: String)
 
     private enum CodingKeys: String, CodingKey {
@@ -92,6 +93,7 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
         case openDefaultBrowser
         case searchWeb
         case convertFile
+        case controlMusic
         case runTerminalCommand
     }
 
@@ -112,6 +114,8 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
             self = .searchWeb
         case .convertFile:
             self = .convertFile
+        case .controlMusic:
+            self = .controlMusic
         case .runTerminalCommand:
             self = .runTerminalCommand(command: try container.decode(String.self, forKey: .value))
         }
@@ -138,6 +142,8 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
             try container.encode(ActionType.searchWeb, forKey: .type)
         case .convertFile:
             try container.encode(ActionType.convertFile, forKey: .type)
+        case .controlMusic:
+            try container.encode(ActionType.controlMusic, forKey: .type)
         case .runTerminalCommand(let command):
             try container.encode(ActionType.runTerminalCommand, forKey: .type)
             try container.encode(command, forKey: .value)
@@ -172,7 +178,7 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
                 throw ShortcutError.invalidAction
             }
             return URL(fileURLWithPath: path)
-        case .openTogether, .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand:
+        case .openTogether, .openDefaultBrowser, .searchWeb, .convertFile, .controlMusic, .runTerminalCommand:
             throw ShortcutError.invalidAction
         }
     }
@@ -187,7 +193,7 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         case .openItem(let path):
             return URL(fileURLWithPath: path).lastPathComponent
-        case .openTogether, .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand:
+        case .openTogether, .openDefaultBrowser, .searchWeb, .convertFile, .controlMusic, .runTerminalCommand:
             return nil
         }
     }
@@ -196,7 +202,7 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
     fileprivate var isPartOfAGroup: Bool {
         switch self {
         case .openApplication, .openWebsite, .openItem: true
-        case .openTogether, .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand: false
+        case .openTogether, .openDefaultBrowser, .searchWeb, .convertFile, .controlMusic, .runTerminalCommand: false
         }
     }
 
@@ -206,7 +212,7 @@ public enum ShortcutAction: Codable, Equatable, Sendable {
             text.localizedCaseInsensitiveContains(query)
         case .openTogether(let actions):
             actions.contains { $0.contains(query) }
-        case .openDefaultBrowser, .searchWeb, .convertFile:
+        case .openDefaultBrowser, .searchWeb, .convertFile, .controlMusic:
             false
         }
     }
@@ -355,7 +361,7 @@ public final class ShortcutStore {
             throw ShortcutError.invalidHotKey
         }
         switch shortcut.action {
-        case .openDefaultBrowser, .searchWeb, .convertFile, .runTerminalCommand:
+        case .openDefaultBrowser, .searchWeb, .convertFile, .controlMusic, .runTerminalCommand:
             return
         case .openApplication(let path) where allowingStaleLocalPaths,
              .openItem(let path) where allowingStaleLocalPaths:

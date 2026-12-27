@@ -170,6 +170,9 @@ check(
     encodedConversionAction == ["type": "convertFile"],
     "conversion action persists without a target path"
 )
+let musicAction = try JSONDecoder().decode(ShortcutAction.self, from: Data(#"{"type":"controlMusic"}"#.utf8))
+let encodedMusicAction = try JSONSerialization.jsonObject(with: JSONEncoder().encode(musicAction)) as? [String: String]
+check(musicAction == .controlMusic && encodedMusicAction == ["type": "controlMusic"], "the music action is saved without a target")
 let legacyConversionAction = try JSONDecoder().decode(
     ShortcutAction.self,
     from: Data(#"{"type":"convertFile","value":"/tmp/old.png"}"#.utf8)

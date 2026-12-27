@@ -59,7 +59,7 @@ enum ShortcutListOrder {
         switch action {
         case .openApplication, .openTogether, .openDefaultBrowser: 0
         case .openWebsite, .searchWeb: 1
-        case .openItem, .convertFile: 2
+        case .openItem, .convertFile, .controlMusic: 2
         case .runTerminalCommand: 3
         }
     }

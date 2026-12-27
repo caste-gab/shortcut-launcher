@@ -56,6 +56,7 @@ struct ShortcutSettingsView: View {
     @AppStorage(SearchOptions.calculationsKey) private var searchCalculates = true
     @AppStorage(SearchOptions.timersKey) private var searchStartsTimers = true
     @AppStorage(SearchOptions.notesKey) private var searchTakesNotes = true
+    @AppStorage(SearchOptions.musicKey) private var searchControlsMusic = true
     @AppStorage(TimerSound.key) private var timerSound = TimerSound.value(from: .standard)
     @AppStorage(SearchOptions.filesKey) private var searchFindsFiles = false
     @AppStorage(AppLook.key) private var look = AppLook.initial
@@ -357,6 +358,17 @@ struct ShortcutSettingsView: View {
                     )
                 }
                 .modifier(SettingCapsule(systemImage: "bell.fill", color: .coral))
+            }
+
+            section(tr("Musica")) {
+                Toggle(isOn: $searchControlsMusic) {
+                    CapsuleLabel(
+                        title: tr("Musica nella ricerca magica"),
+                        detail: tr("Scrivi musica per vedere cosa suona, in qualsiasi app. Invio mette in pausa, ← e → cambiano brano, ⌘← e ⌘→ spostano di 10 secondi."),
+                        detailLines: nil
+                    )
+                }
+                .modifier(SettingCapsule(systemImage: "music.note", color: .leaf))
             }
 
             section(tr("Appunti")) {

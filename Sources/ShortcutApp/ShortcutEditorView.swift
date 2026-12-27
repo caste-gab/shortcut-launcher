@@ -12,6 +12,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
     case browser
     case webSearch
     case convertFile
+    case music
     case terminalCommand
 
     var id: String { rawValue }
@@ -24,6 +25,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         case .browser: tr("Apri browser")
         case .webSearch: tr("Ricerca magica")
         case .convertFile: tr("Converti file")
+        case .music: tr("Musica")
         case .terminalCommand: tr("Comando Terminale")
         }
     }
@@ -36,6 +38,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         case .browser: "globe"
         case .webSearch: "magnifyingglass"
         case .convertFile: "arrow.triangle.2.circlepath"
+        case .music: "music.note"
         case .terminalCommand: "terminal.fill"
         }
     }
@@ -43,7 +46,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
     var color: CapsuleColor {
         switch self {
         case .application, .browser: .sky
-        case .website, .terminalCommand: .leaf
+        case .website, .music, .terminalCommand: .leaf
         case .fileOrFolder: .sun
         case .together, .webSearch: .pink
         case .convertFile: .coral
@@ -54,7 +57,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
     var needsTarget: Bool {
         switch self {
         case .application, .website, .fileOrFolder, .together: true
-        case .browser, .webSearch, .convertFile, .terminalCommand: false
+        case .browser, .webSearch, .convertFile, .music, .terminalCommand: false
         }
     }
 
@@ -65,6 +68,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         case .browser: everyTranslation(of: "Apri browser")
         case .webSearch: everyTranslation(of: "Ricerca magica").union(Self.formerSearchNames)
         case .convertFile: everyTranslation(of: "Converti file")
+        case .music: everyTranslation(of: "Musica")
         case .terminalCommand: everyTranslation(of: "Comando Terminale")
         }
     }
@@ -81,6 +85,7 @@ enum ShortcutActionChoice: String, CaseIterable, Identifiable {
         case .openDefaultBrowser: self = .browser
         case .searchWeb: self = .webSearch
         case .convertFile: self = .convertFile
+        case .controlMusic: self = .music
         case .runTerminalCommand: self = .terminalCommand
         }
     }
@@ -160,6 +165,8 @@ final class ShortcutEditorModel: ObservableObject {
             .searchWeb
         case .convertFile:
             .convertFile
+        case .music:
+            .controlMusic
         case .terminalCommand:
             .runTerminalCommand(command: target)
         }
@@ -211,6 +218,9 @@ final class ShortcutEditorModel: ObservableObject {
             target = ""
         case .convertFile:
             actionChoice = .convertFile
+            target = ""
+        case .controlMusic:
+            actionChoice = .music
             target = ""
         case .runTerminalCommand(let command):
             actionChoice = .terminalCommand
@@ -432,6 +442,8 @@ struct ShortcutEditorView: View {
             EditorItemList(editor: editor)
         case .convertFile:
             actionHint(tr("Sceglierai il file da convertire quando attivi la shortcut."))
+        case .music:
+            actionHint(tr("Mostra cosa suona. Invio mette in pausa, ← e → cambiano brano."))
         case .terminalCommand:
             actionHint(tr("La capsula ti chiederà il comando quando attivi la shortcut."))
         case .webSearch:
@@ -458,7 +470,7 @@ struct ShortcutEditorView: View {
 
 /// The things a shortcut opens together, and the buttons that add more.
 private struct EditorItemList: View {
-    static let visibleRows = 4
+    static let visibleRows = 3
     static let rowHeight: CGFloat = 36
 
     @ObservedObject var editor: ShortcutEditorModel

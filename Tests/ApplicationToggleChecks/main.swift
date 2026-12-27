@@ -27,7 +27,7 @@ MainActor.assumeIsolated {
     check(!hides(.openApplication(path: "/Applications/Assente.app"), front: "com.apple.mail"), "a missing app is left to the ordinary error")
     check(hides(.openDefaultBrowser, front: "com.apple.Notes") && !hides(.openDefaultBrowser, front: "com.apple.mail"), "the browser works in the same way")
     check(
-        ![.openWebsite(url: "https://example.com"), .openItem(path: "/tmp"), .openTogether([mail]), .searchWeb, .convertFile, .runTerminalCommand(command: "")]
+        ![.openWebsite(url: "https://example.com"), .openItem(path: "/tmp"), .openTogether([mail]), .searchWeb, .convertFile, .controlMusic, .runTerminalCommand(command: "")]
             .contains { hides($0, front: "com.apple.mail") },
         "the other actions never hide anything"
     )

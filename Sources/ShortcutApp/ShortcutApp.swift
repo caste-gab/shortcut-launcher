@@ -510,6 +510,10 @@ final class ShortcutAppModel: ObservableObject {
             openSearch()
             return
         }
+        if case .controlMusic = shortcut.action {
+            openSearch(showing: .music)
+            return
+        }
         if case .runTerminalCommand(let command) = shortcut.action {
             terminalCapsule.prompt(initialCommand: command) { [weak self] request in
                 Task { [weak self] in
@@ -532,11 +536,11 @@ final class ShortcutAppModel: ObservableObject {
         try runner.run(shortcut.action)
     }
 
-    func openSearch(text: String = "") {
+    func openSearch(text: String = "", showing start: WebSearchCoordinator.Start? = nil) {
         // Apps installed since the last search appear as soon as they are found.
         applicationCatalog.refresh()
         webSearch.toggle(
-            text: text, shortcuts: shortcuts, onRun: { [weak self] in self?.launch(id: $0) }
+            text: text, showing: start, shortcuts: shortcuts, onRun: { [weak self] in self?.launch(id: $0) }
         ) { [weak self] url in
             guard !NSWorkspace.shared.open(url) else { return }
             self?.errorMessage = url.isFileURL

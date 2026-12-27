@@ -58,11 +58,13 @@ struct SearchOptions: Equatable {
     static let calculationsKey = "searchCalculations"
     static let timersKey = "searchTimers"
     static let notesKey = "searchNotes"
+    static let musicKey = "searchMusic"
     static let filesKey = "searchFiles"
 
     var calculates = false
     var startsTimers = false
     var takesNotes = false
+    var controlsMusic = false
     var findsFiles = false
     var keywords: [SearchKeyword] = []
     var openFileHotKey = OpenFileHotKey.initial
@@ -74,6 +76,7 @@ struct SearchOptions: Equatable {
             calculates: defaults.object(forKey: calculationsKey) as? Bool ?? true,
             startsTimers: defaults.object(forKey: timersKey) as? Bool ?? true,
             takesNotes: defaults.object(forKey: notesKey) as? Bool ?? true,
+            controlsMusic: defaults.object(forKey: musicKey) as? Bool ?? true,
             findsFiles: defaults.bool(forKey: filesKey),
             keywords: SearchKeyword.value(from: defaults),
             openFileHotKey: OpenFileHotKey.value(from: defaults)
@@ -105,6 +108,7 @@ struct GuideItem: Equatable {
             options.findsFiles ? "!" : nil
         )
         if options.startsTimers { items += item("timer", .coral, tr("timer 10 min tè"), tr("Avvia un timer. Solo timer li mostra tutti"), "timer" + " ") }
+        if options.controlsMusic { items += item("music.note", .leaf, tr("musica"), tr("Mostra cosa suona. Invio mette in pausa"), tr("musica")) }
         if options.calculates {
             items += item("equal", .sun, tr("15% di 80"), tr("Calcola, anche √16 e 2^10. Invio copia"), tr("15% di 80"))
             items += item("equal", .sun, tr("10 km in miglia"), tr("Converte le unità di misura"), tr("10 km in miglia"))
@@ -123,6 +127,7 @@ enum SearchResult: Identifiable, Equatable {
     case conversion(UnitConversion)
     case startTimer(duration: TimeInterval, name: String)
     case timer(RunningTimer)
+    case music(NowPlaying)
     case newNote(String)
     case newReminder(String, ReminderRequest)
     case note(QuickNote, reminder: Date?)
@@ -140,6 +145,7 @@ enum SearchResult: Identifiable, Equatable {
         case .calculation, .conversion: "calculation"
         case .startTimer(let duration, _): "start-\(duration)"
         case .timer(let timer): "timer-\(timer.id)"
+        case .music: "music"
         case .newNote: "new-note"
         case .newReminder: "new-reminder"
         case .note(let note, _): "note-\(note.id)"
@@ -155,13 +161,20 @@ enum SearchResult: Identifiable, Equatable {
     /// What the result opens: an app, a file, or a web page. The others do something else.
     var url: URL? {
         switch self {
-        case .guide, .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .shortcut: nil
+        case .guide, .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .shortcut, .music: nil
         case .application(let application): application.url
         case .file(let file): file.url
         case .notesFolder(let url): url
         case .site(_, _, let url), .web(_, let url): url
         }
     }
+
+    var isMusic: Bool {
+        if case .music = self { true } else { false }
+    }
+
+    /// How many rows it takes.
+    var height: Int { isMusic ? 2 : 1 }
 
     /// Has a button to remove it.
     var isRemovable: Bool {
@@ -174,14 +187,14 @@ enum SearchResult: Identifiable, Equatable {
     var isInFinder: Bool {
         switch self {
         case .application, .file: true
-        case .guide, .site, .calculation, .conversion, .startTimer, .timer, .newNote, .newReminder, .note, .restoreNote, .notesFolder, .shortcut, .web: false
+        case .guide, .site, .calculation, .conversion, .startTimer, .timer, .music, .newNote, .newReminder, .note, .restoreNote, .notesFolder, .shortcut, .web: false
         }
     }
 }
 
 /// What the capsule says in place of the results.
 enum SearchMessage {
-    case writeName, reading, nothingFound, writeNote, noteNotSaved
+    case writeName, reading, nothingFound, writeNote, noteNotSaved, nothingPlaying, musicUnreadable
 
     var text: String {
         switch self {
@@ -190,6 +203,8 @@ enum SearchMessage {
         case .nothingFound: tr("Nessun file trovato")
         case .writeNote: tr("Scrivi cosa ricordare")
         case .noteNotSaved: tr("Non riesco a scrivere nella cartella degli appunti")
+        case .nothingPlaying: tr("Non c’è niente in riproduzione")
+        case .musicUnreadable: tr("macOS non mi dice cosa sta suonando")
         }
     }
 }
@@ -199,7 +214,7 @@ final class WebSearchModel: ObservableObject {
     static let rowHeight: CGFloat = 40
     static let listInset: CGFloat = 6
     /// The rows in sight. More files can be reached by scrolling, the other results always fit.
-    private static let mostRows = 8
+    private static let mostRows = 9
     /// Offered when the user has not written how long.
     private static let usualDurations: [TimeInterval] = [5 * 60, 10 * 60, 25 * 60]
     /// The last ones: the others are found by their words, or in their folder.
@@ -256,6 +271,11 @@ final class WebSearchModel: ObservableObject {
     @Published var reminders: [String: Date] = [:] {
         didSet { if isAboutNotes { update(keeping: selected?.id) } }
     }
+    /// What is playing, shown when the user writes the word for it.
+    var player = NowPlayingCenter.State.reading {
+        // The choice stays where the user moved it, and is otherwise on what is playing.
+        didSet { if isAboutMusic, player != oldValue { update(keeping: hasMoved ? selected?.id : nil) } }
+    }
     /// The one that can be put back.
     var removedNote: QuickNote? {
         didSet { if isAboutNotes { update(keeping: selected?.id) } }
@@ -306,6 +326,8 @@ final class WebSearchModel: ObservableObject {
     private var noteText: String? { options.takesNotes ? QuickNote.text(in: query) : nil }
 
     var isAboutNotes: Bool { noteText != nil }
+
+    var isAboutMusic: Bool { options.controlsMusic && MusicRequest.matches(query) }
 
     /// Says a problem without losing what the user wrote.
     func show(_ problem: SearchMessage) {
@@ -393,6 +415,14 @@ final class WebSearchModel: ObservableObject {
             results = GuideItem.all(options, engine: engine).map(SearchResult.guide)
         } else if let noteText {
             results = noteResults(for: noteText)
+        } else if isAboutMusic {
+            // Until it is known, Return must not open something else. The capsule keeps its height meanwhile.
+            guard player != .reading else {
+                results = []
+                return message = nil
+            }
+            results = matchingShortcutsAndApplications(shortcuts, applications, query: text) + [web].compactMap { $0 }
+            if case .item(let item) = player { results.insert(.music(item), at: 0) }
         } else if let site = site(for: text) {
             // The user said where to search: only the ordinary search is left as an alternative.
             results = [site, web].compactMap { $0 }
@@ -405,7 +435,11 @@ final class WebSearchModel: ObservableObject {
                 + matchingShortcutsAndApplications(shortcuts, applications, query: text)
                 + [web].compactMap { $0 }
         }
-        message = isAboutNotes && results.isEmpty ? .writeNote : nil
+        message = switch player {
+        case .nothing where isAboutMusic: .nothingPlaying
+        case .unreadable where isAboutMusic: .musicUnreadable
+        default: isAboutNotes && results.isEmpty ? .writeNote : nil
+        }
         selection = results.firstIndex { $0.id == id } ?? 0
         fitRows()
     }
@@ -462,7 +496,7 @@ final class WebSearchModel: ObservableObject {
     }
 
     private func fitRows() {
-        rows = message == nil ? min(results.count, Self.mostRows) : 1
+        rows = min(results.map(\.height).reduce(message == nil ? 0 : 1, +), Self.mostRows)
     }
 
     private static func size(rows: Int, scale: CapsuleScale) -> CGSize {
@@ -504,6 +538,7 @@ final class WebSearchCoordinator {
     private let showInFinder: @MainActor (URL) -> Void
     private let timers: TimerCenter
     private let notes: NoteBook
+    private let music: NowPlayingCenter
     private let catalog: ApplicationCatalog
     /// To turn on something that the guide shows.
     var openSettings: @MainActor () -> Void = {}
@@ -526,7 +561,8 @@ final class WebSearchCoordinator {
         timers: TimerCenter,
         notes: NoteBook,
         catalog: ApplicationCatalog,
-        files: FileIndex = FileIndex()
+        files: FileIndex = FileIndex(),
+        music: NowPlayingCenter? = nil
     ) {
         presenter = FloatingCapsulePresenter(pointerLocation: pointerLocation)
         self.engine = engine
@@ -538,11 +574,16 @@ final class WebSearchCoordinator {
         self.notes = notes
         self.catalog = catalog
         self.files = files
+        self.music = music ?? NowPlayingCenter()
     }
+
+    /// Something to show at once, also when it is off in the search.
+    enum Start { case music }
 
     /// `text` is already written in the field when the capsule opens.
     func toggle(
         text: String = "",
+        showing start: Start? = nil,
         shortcuts: [ShortcutDefinition] = [],
         onRun: @escaping @MainActor (UUID) -> Void = { _ in },
         onOpen: @escaping @MainActor (URL) -> Void
@@ -552,8 +593,10 @@ final class WebSearchCoordinator {
             if model?.openNote != nil, !presenter.hasKeyboard { presenter.takeKeyboard() } else { close() }
             return
         }
+        var options = options()
+        if start == .music { options.controlsMusic = true }
         let model = WebSearchModel(
-            engine: engine(), applications: catalog.applications, shortcuts: shortcuts, options: options(),
+            engine: engine(), applications: catalog.applications, shortcuts: shortcuts, options: options,
             scale: presenter.scale(chosen: size(), fitting: WebSearchModel.largestSize), files: files
         )
         self.model = model
@@ -564,13 +607,21 @@ final class WebSearchCoordinator {
             notes.read()
             model?.showNotes(of: notes)
         }
-        model.query = text
+        model.query = start == .music ? tr("musica") : text
+        music.stop()
         updates = [
             catalog.$applications.dropFirst().sink { [weak model] in model?.applications = $0 },
             timers.$timers.dropFirst().sink { [weak model] in
                 model?.timers = $0.countdowns
                 model?.reminders = $0.reminders
-            }
+            },
+            music.$state.sink { [weak model] in model?.player = $0 },
+            // Only for who asks: from the first letters, so it is there at the last one.
+            model.$query.map { options.controlsMusic && MusicRequest.isStarting($0) }.removeDuplicates()
+                .sink { [weak self] isAsked in
+                    guard let self else { return }
+                    isAsked ? music.start { [weak self] in self?.presenter.isOpen == true } : music.stop()
+                }
         ]
         let open: @MainActor (SearchResult, NSEvent.ModifierFlags) -> Void = { [weak self] result, modifiers in
             guard let self else { return }
@@ -597,6 +648,8 @@ final class WebSearchCoordinator {
             // A folder has nothing to look at: it opens in the Finder.
             case .file(let file) where !modifiers.contains(.command) && !file.isFolder:
                 return model.show(file)
+            case .music where !modifiers.contains(.command):
+                return music.toggle()
             case .note(let note, _) where !modifiers.contains(.command):
                 model.openNote = NoteEditorModel(note: notes.current(note) ?? note, notes: notes)
                 return
@@ -610,6 +663,7 @@ final class WebSearchCoordinator {
             case .startTimer(let duration, let name): timers.start(duration: duration, name: name)
             case .note(let note, _): copy(note.text.trimmingCharacters(in: .newlines))
             case .shortcut(let shortcut): onRun(shortcut.id)
+            case .music(let item): item.applicationURL.map(onOpen)
             // Return on a running timer only closes the capsule: removing it by mistake would be easy.
             case .guide, .timer, .newNote, .newReminder, .restoreNote, .notesFolder, .site, .application, .file, .web: break
             }
@@ -657,6 +711,10 @@ final class WebSearchCoordinator {
                 case 51 where event.modifierFlags.contains(.command):
                     guard let result = model.selected, result.isRemovable else { return false }
                     remove(result)
+                case 123 where model.selected?.isMusic == true, 124 where model.selected?.isMusic == true:
+                    guard let self, event.modifierFlags.isDisjoint(with: [.shift, .option, .control]) else { return false }
+                    let isNext = event.keyCode == 124
+                    if event.modifierFlags.contains(.command) { music.skip(by: isNext ? 10 : -10) } else { music.go(to: isNext ? .next : .previous) }
                 case 125: model.moveSelection(by: 1)
                 case 126: model.moveSelection(by: -1)
                 // Pressed twice by mistake, it must not open what the user is only looking at.
@@ -675,7 +733,7 @@ final class WebSearchCoordinator {
                     removeReminder: { [timers] in timers.takeReminder(of: $0.name) },
                     exportNote: { [weak self] in self?.exportNote() },
                     leavePreview: { [weak self] in self?.leavePreview() },
-                    openOutside: openOutside
+                    openOutside: openOutside, go: { [music] in music.go(to: $0) }
                 ) {
                     open($0, NSEvent.modifierFlags)
                 }
@@ -763,6 +821,7 @@ struct WebSearchView: View {
     var exportNote: () -> Void = {}
     var leavePreview: () -> Void = {}
     var openOutside: (FoundFile) -> Void = { _ in }
+    var go: (NowPlayingCenter.Direction) -> Void = { _ in }
     let open: (SearchResult) -> Void
 
     private var scale: CapsuleScale { model.scale }
@@ -810,14 +869,21 @@ struct WebSearchView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(model.results.enumerated()), id: \.element.id) { index, result in
-                            SearchResultRow(
-                                result: result,
-                                engine: model.engine,
-                                isSelected: index == model.selection,
-                                isCommandDown: model.isCommandDown,
-                                remove: { remove(result) }
-                            ) {
-                                open(result)
+                            if case .music(let item) = result {
+                                MusicRow(
+                                    item: item, isSelected: index == model.selection, isCommandDown: model.isCommandDown,
+                                    toggle: { open(result) }, go: go
+                                )
+                            } else {
+                                SearchResultRow(
+                                    result: result,
+                                    engine: model.engine,
+                                    isSelected: index == model.selection,
+                                    isCommandDown: model.isCommandDown,
+                                    remove: { remove(result) }
+                                ) {
+                                    open(result)
+                                }
                             }
                         }
                     }
@@ -837,7 +903,8 @@ struct WebSearchView: View {
         FloatingSearchField(
             label: tr("Cerca app o sul web"),
             placeholder: tr("Cerca, o scrivi ? per la guida"),
-            systemImage: model.isAboutNotes ? "square.and.pencil" : model.fileQuery == nil ? "magnifyingglass" : "folder",
+            systemImage: model.isAboutMusic ? "music.note" : model.isAboutNotes ? "square.and.pencil" : model.fileQuery == nil ? "magnifyingglass" : "folder",
+            color: model.isAboutMusic ? .leaf : model.isAboutNotes || model.fileQuery != nil ? .sun : .pink,
             text: $model.query
         )
         .padding(.leading, leadingInset)
@@ -893,6 +960,8 @@ private struct SearchResultRow: View {
                     TimeLeft(timer: timer)
                     // The button to remove it goes here, over this one.
                     Color.clear.frame(width: scale(24), height: 1)
+                // It has a row of its own.
+                case .music: EmptyView()
                 case .newNote(let text):
                     CapsuleChip(systemImage: "square.and.pencil", color: .sun, isSelected: isSelected)
                     CapsuleLabel(title: text)
@@ -1011,6 +1080,93 @@ private struct SearchResultRow: View {
             .font(.system(size: scale.font(11)))
             .foregroundStyle(CapsuleStyle.secondaryText)
             .fixedSize()
+    }
+}
+
+private extension NowPlaying {
+    @MainActor
+    var applicationURL: URL? {
+        bundleIdentifier.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+    }
+}
+
+/// What is playing, as tall as two results: Return pauses it, and the buttons say what the arrows do.
+private struct MusicRow: View {
+    @Environment(\.capsuleScale) private var scale
+    let item: NowPlaying
+    let isSelected: Bool
+    let isCommandDown: Bool
+    let toggle: () -> Void
+    let go: (NowPlayingCenter.Direction) -> Void
+
+    var body: some View {
+        VStack(spacing: scale(7)) {
+            HStack(spacing: scale(10)) {
+                if let url = item.applicationURL {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                        .resizable()
+                        .frame(width: scale(34), height: scale(34))
+                        .accessibilityHidden(true)
+                } else {
+                    CapsuleChip(systemImage: "music.note", color: .leaf, isSelected: isSelected)
+                }
+                CapsuleLabel(title: item.title, detail: isCommandDown && isSelected ? tr("Apri \(item.application)") : item.detail)
+                HStack(spacing: scale(5)) {
+                    button("backward.fill", size: 24, help: tr("Precedente") + " ←", label: tr("Precedente")) { go(.previous) }
+                    button(item.isPlaying ? "pause.fill" : "play.fill", size: 32, help: name + " ↩", label: name, action: toggle)
+                    button("forward.fill", size: 24, help: tr("Successivo") + " →", label: tr("Successivo")) { go(.next) }
+                }
+            }
+            if let duration = item.duration { progress(of: duration) }
+        }
+        .padding(.leading, scale(8))
+        .padding(.trailing, scale(12))
+        .frame(height: scale(WebSearchModel.rowHeight) * 2)
+        .background(.white.opacity(isSelected ? CapsuleStyle.hoverFillOpacity : 0), in: shape)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var name: String { item.isPlaying ? tr("Pausa") : tr("Riprendi") }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: scale(20), style: .continuous) }
+
+    private func progress(of duration: TimeInterval) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let position = item.position(at: context.date) ?? 0
+            HStack(spacing: scale(8)) {
+                time(position)
+                GeometryReader { area in
+                    Capsule().fill(.white.opacity(0.18)).overlay(alignment: .leading) {
+                        Capsule().fill(.white).frame(width: area.size.width * position / duration)
+                    }
+                }
+                .frame(height: scale(4))
+                time(duration)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func time(_ seconds: TimeInterval) -> some View {
+        Text(TimerRequest.countdown(seconds.rounded(.down)))
+            .font(.system(size: scale.font(10), weight: .medium).monospacedDigit())
+            .foregroundStyle(CapsuleStyle.secondaryText)
+            .fixedSize()
+    }
+
+    private func button(_ systemImage: String, size: CGFloat, help: String, label: String, action: @escaping () -> Void) -> some View {
+        let isMain = size > 24
+        return Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: scale.font(isMain ? 13 : 10), weight: .bold))
+                .foregroundStyle(isMain ? CapsuleStyle.onWhite : .white.opacity(0.86))
+                .frame(width: scale(size), height: scale(size))
+                .background(.white.opacity(isMain ? 1 : 0.1), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(label)
     }
 }
 

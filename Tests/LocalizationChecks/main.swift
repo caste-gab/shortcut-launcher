@@ -87,6 +87,8 @@ func literals(in source: String, file: String) -> [Literal] {
 
 /// Names and technical texts that are the same in every language.
 let untranslated: Set<String> = [
+    // How the app asks macOS about the music.
+    "MRMediaRemoteSendCommand", "MRMediaRemoteSetElapsedTime", "JavaScript",
     // The public key of the updates.
     "YdPLku3RToArN/7xZcoyI5zFhJpFO2kq9XKxsuEw6Gw=",
     // The updates: names in the property list of an app, the request to GitHub, and the command that reopens the app.
@@ -132,7 +134,7 @@ func checkTranslations(root: URL) throws {
         // that say when in the three languages,
         // are not read by the user.
         .filter { $0.pathExtension == "swift" && !$0.path.contains("Checks/")
-            && !["TerminalCommandRunner.swift", "FinderSelectedFile.swift", "UnitNames.swift", "ReminderRequest.swift"].contains($0.lastPathComponent) }
+            && !["TerminalCommandRunner.swift", "FinderSelectedFile.swift", "NowPlayingScript.swift", "UnitNames.swift", "ReminderRequest.swift"].contains($0.lastPathComponent) }
     check(files.count > 20, "the source code is found")
     let texts = try files.flatMap {
         literals(in: try String(contentsOf: $0, encoding: .utf8), file: $0.lastPathComponent)
@@ -165,7 +167,7 @@ func checkTranslations(root: URL) throws {
             "\(language): every value of a text appears in its translation"
         )
     }
-    let sameInItalian: Set<String> = ["App", "File", "Hotkey", "Hotkey %@", "Timer"]
+    let sameInItalian: Set<String> = ["App", "File", "Hotkey", "Hotkey %@", "Pausa", "Timer"]
     for language in ["en", "es"] {
         checkEmpty(
             tables[language]!.filter { $0.key == $0.value && !sameInItalian.contains($0.key) }.map(\.key).sorted(),

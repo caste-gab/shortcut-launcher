@@ -76,6 +76,7 @@ struct ShortcutImport {
         case .openDefaultBrowser: tr("Apri browser")
         case .searchWeb: tr("Ricerca magica")
         case .convertFile: tr("Converti file")
+        case .controlMusic: tr("Musica")
         case .runTerminalCommand(let command): tr("Comando Terminale") + "\n" + visible(command, hasLines: true)
         }
     }

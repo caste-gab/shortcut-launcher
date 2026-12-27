@@ -161,11 +161,12 @@ struct FloatingSearchField: View {
     let label: String
     let placeholder: String
     var systemImage = "magnifyingglass"
+    var color = CapsuleColor.pink
     @Binding var text: String
 
     var body: some View {
         HStack(spacing: scale(10)) {
-            CapsuleChip(systemImage: systemImage, color: systemImage == "magnifyingglass" ? .pink : .sun)
+            CapsuleChip(systemImage: systemImage, color: color)
             TextField("", text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: scale.font(14), weight: .medium))
