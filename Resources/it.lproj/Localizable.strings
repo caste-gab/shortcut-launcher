@@ -1,10 +1,10 @@
 "%@ serve già alla capsula. Scegli un’altra combinazione." = "%@ serve già alla capsula. Scegli un’altra combinazione.";
 "15% di 80" = "15% di 80";
 "10 km in miglia" = "10 km in miglia";
+"[%lld spazi]" = "[%lld spazi]";
 "\"comprare il latte" = "\"comprare il latte";
 "\"chiamare Anna alle 18" = "\"chiamare Anna alle 18";
 "!fattura" = "!fattura";
-"… e %lld altri comandi Terminale." = "… e %lld altri comandi Terminale.";
 "%@ avvia già «%@». Scegli un’altra combinazione." = "%@ avvia già «%@». Scegli un’altra combinazione.";
 "%lld file selezionati" = "%lld file selezionati";
 "%lld shortcut importate." = "%lld shortcut importate.";
@@ -80,6 +80,7 @@
 "Comando interrotto." = "Comando interrotto.";
 "Comando Terminale" = "Comando Terminale";
 "Controlla automaticamente" = "Controlla automaticamente";
+"Controlla cosa aprono e con quali tasti. Importa solo da una fonte attendibile." = "Controlla cosa aprono e con quali tasti. Importa solo da una fonte attendibile.";
 "Controlla i dati inseriti" = "Controlla i dati inseriti";
 "Controlla ora" = "Controlla ora";
 "Controlla se c’è una versione più recente." = "Controlla se c’è una versione più recente.";
@@ -103,6 +104,12 @@
 "Crea shortcut" = "Crea shortcut";
 "Crea una shortcut" = "Crea una shortcut";
 "Creo il PDF…" = "Creo il PDF…";
+"Importa" = "Importa";
+"Importare %lld shortcut?" = "Importare %lld shortcut?";
+"Importare 1 shortcut?" = "Importare 1 shortcut?";
+"La nuova versione non ha la firma di chi fa l’app, quindi non l’ho installata." = "La nuova versione non ha la firma di chi fa l’app, quindi non l’ho installata.";
+"Nessuna shortcut da importare" = "Nessuna shortcut da importare";
+"Non importate, perché usano tasti che servono a macOS e alle altre app:" = "Non importate, perché usano tasti che servono a macOS e alle altre app:";
 "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola." = "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola.";
 "È disponibile la versione %@" = "È disponibile la versione %@";
 "È la versione più recente. Ultimo controllo: %@." = "È la versione più recente. Ultimo controllo: %@.";
@@ -140,13 +147,11 @@
 "I pannelli di macOS la seguono dal prossimo avvio." = "I pannelli di macOS la seguono dal prossimo avvio.";
 "Icone a colori" = "Icone a colori";
 "Il file contiene %lld shortcut con Comando Terminale. Il testo importato comparirà come bozza nella capsula: non verrà eseguito finché non premi Invio. Se lo esegui, userà i permessi del tuo utente. Importa solo da una fonte attendibile." = "Il file contiene %lld shortcut con Comando Terminale. Il testo importato comparirà come bozza nella capsula: non verrà eseguito finché non premi Invio. Se lo esegui, userà i permessi del tuo utente. Importa solo da una fonte attendibile.";
-"Il file contiene comandi Terminale" = "Il file contiene comandi Terminale";
 "Il file contiene shortcut duplicate o già presenti." = "Il file contiene shortcut duplicate o già presenti.";
 "Il file non contiene shortcut valide." = "Il file non contiene shortcut valide.";
 "Il file scaricato non è quello pubblicato, quindi non l’ho installato." = "Il file scaricato non è quello pubblicato, quindi non l’ho installato.";
 "Il file sorgente non è più disponibile o leggibile." = "Il file sorgente non è più disponibile o leggibile.";
 "Importa…" = "Importa…";
-"Importa comandi" = "Importa comandi";
 "Importa shortcut" = "Importa shortcut";
 "Importazione non riuscita" = "Importazione non riuscita";
 "Impossibile aggiornare l’avvio al login" = "Impossibile aggiornare l’avvio al login";

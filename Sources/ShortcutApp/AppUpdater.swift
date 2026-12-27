@@ -51,7 +51,7 @@ final class AppUpdater: ObservableObject {
         // A version found before the app was closed is still waiting to be installed.
         release = defaults.data(forKey: Self.answerKey)
             .flatMap { try? AppRelease(gitHub: $0, repository: source.repository) }
-            .flatMap { $0.version > version ? $0 : nil }
+            .flatMap { try? Self.update($0, from: version) }
     }
 
     /// The updater of the running app.
@@ -68,6 +68,13 @@ final class AppUpdater: ObservableObject {
             notify: notify,
             relaunch: Self.reopen
         )
+    }
+
+    /// The release, when it is newer than the app. One that is not signed is not even offered.
+    private static func update(_ latest: AppRelease, from version: AppVersion) throws -> AppRelease? {
+        guard latest.version > version else { return nil }
+        guard latest.signature != nil else { throw UpdateError.notGenuine }
+        return latest
     }
 
     /// Checks shortly after the launch, then whenever the chosen time has passed.
@@ -100,7 +107,8 @@ final class AppUpdater: ObservableObject {
         do {
             guard let answer = try? await load(source.feed) else { throw UpdateError.unreachable }
             let latest = try AppRelease(gitHub: answer, repository: source.repository)
-            release = latest.version > version ? latest : nil
+            release = nil
+            release = try Self.update(latest, from: version)
             problem = nil
             let now = Date()
             lastCheck = now
@@ -123,10 +131,13 @@ final class AppUpdater: ObservableObject {
         activity = .installing
         problem = nil
         do {
-            guard let archive = try? await load(release.download) else { throw UpdateError.cannotDownload }
-            let application = application
+            guard let address = release.signature else { throw UpdateError.notGenuine }
+            guard let archive = try? await load(release.download), let signature = try? await load(address) else {
+                throw UpdateError.cannotDownload
+            }
+            let application = application, key = source.key
             let newIdentifier = try await Task.detached(priority: .userInitiated) {
-                try UpdateInstaller.install(archive, of: release, over: application)
+                try UpdateInstaller.install(archive, signature: signature, key: key, of: release, over: application)
             }.value
             UpdateInstaller.carrySettings(from: identifier, to: newIdentifier)
             relaunch(application)

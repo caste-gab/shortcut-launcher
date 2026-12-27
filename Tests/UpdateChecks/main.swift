@@ -22,7 +22,16 @@ func shell(_ path: String, _ arguments: String...) {
 
 let work = FileManager.default.temporaryDirectory.appendingPathComponent("update-checks-\(UUID().uuidString)")
 let repository = URL(string: "https://github.com/someone/launcher")!
-let source = UpdateSource(feed: URL(string: "https://api.example.com/latest")!, repository: repository)
+/// The key of who publishes the app, and the one of somebody who got into the account.
+let ownKey = Curve25519.Signing.PrivateKey(), otherKey = Curve25519.Signing.PrivateKey()
+let source = UpdateSource(
+    feed: URL(string: "https://api.example.com/latest")!, repository: repository, key: ownKey.publicKey
+)
+
+/// What is in the file beside the zip.
+func signature(_ data: Data, by key: Curve25519.Signing.PrivateKey = ownKey) -> Data {
+    Data((try! key.signature(for: data).base64EncodedString() + "\n").utf8)
+}
 
 /// A small signed app that prints its version.
 func makeApp(
@@ -60,13 +69,15 @@ func feed(
     digest: String? = "sha256:" + String(repeating: "a", count: 64),
     download: String = "https://github.com/someone/launcher/releases/download/v1/App.zip",
     name: String = "App.zip",
+    signature: String? = "https://github.com/someone/launcher/releases/download/v1/App.zip.sig",
     draft: Bool = false
 ) -> Data {
     var asset: [String: Any] = ["name": name, "browser_download_url": download]
     asset["digest"] = digest
+    let signed = signature.map { [["name": name + ".sig", "browser_download_url": $0]] } ?? []
     return try! JSONSerialization.data(withJSONObject: [
         "tag_name": tag, "html_url": "https://github.com/someone/launcher/releases/tag/\(tag)",
-        "draft": draft, "prerelease": false, "assets": [asset]
+        "draft": draft, "prerelease": false, "assets": signed + [asset]
     ])
 }
 
@@ -128,6 +139,11 @@ func runChecks() async {
     // What GitHub answers
     let release = try! AppRelease(gitHub: feed(tag: "v0.2.0"), repository: repository)
     check(release.version == AppVersion("0.2.0") && release.digest == String(repeating: "a", count: 64), "Read version and fingerprint")
+    check(release.signature?.lastPathComponent == "App.zip.sig", "Find the signature beside the zip")
+    for (address, reason) in [(nil, "is missing"), ("https://example.com/App.zip.sig", "is on another site")] {
+        let release = try! AppRelease(gitHub: feed(tag: "v0.2.0", signature: address), repository: repository)
+        check(release.signature == nil, "A release has no signature when it \(reason)")
+    }
     for (data, reason) in [
         (feed(tag: "latest"), "the tag is not a version"),
         (feed(tag: "v1.0", digest: nil), "the fingerprint is missing"),
@@ -154,9 +170,9 @@ func runChecks() async {
         change(app)
         return zip(app)
     }
-    func install(_ data: Data, digest expected: String? = nil, over app: URL? = nil) throws {
+    func install(_ data: Data, digest expected: String? = nil, signature signed: Data? = nil, over app: URL? = nil) throws {
         let release = try AppRelease(gitHub: feed(tag: "v0.2.0", digest: expected ?? digest(data)), repository: repository)
-        try UpdateInstaller.install(data, of: release, over: app ?? installed)
+        try UpdateInstaller.install(data, signature: signed ?? signature(data), key: ownKey.publicKey, of: release, over: app ?? installed)
     }
     let good = package("good")
     for (data, expected, reason, wanted) in [
@@ -168,6 +184,14 @@ func runChecks() async {
         (package("processor", tool: "other-tool"), nil, "it is for another processor", .notForThisMac)
     ] as [(Data, String?, String, UpdateError)] {
         check(error { try install(data, digest: expected) } == wanted && version(of: installed) == "0.1.0", "Keep the current app when \(reason)")
+    }
+    for (signed, reason) in [
+        (signature(good, by: otherKey), "somebody else signed it"),
+        (signature(package("signed", version: "0.1.9")), "the signature is of another file"),
+        (Data(), "the signature is empty"),
+        (Data("not a signature".utf8), "the signature cannot be read")
+    ] {
+        check(error { try install(good, signature: signed) } == .notGenuine && version(of: installed) == "0.1.0", "Keep the current app when \(reason)")
     }
     let locked = work.appendingPathComponent("Locked/Launcher.app")
     makeApp(at: locked, version: "0.1.0")
@@ -210,6 +234,16 @@ func runChecks() async {
     network.requests = []
     await app.checkIfDue(now: Date())
     check(network.requests.isEmpty, "No automatic check before its time")
+    network.answers[source.feed] = feed(tag: "v0.1.0", signature: nil)
+    await app.check()
+    check(app.problem == nil, "The version already here does not need a signature")
+    network.answers[source.feed] = feed(tag: "v0.2.0", digest: digest(good), signature: nil)
+    await app.checkIfDue(now: Date().addingTimeInterval(8 * 86_400))
+    check(app.release == nil && notified.isEmpty && app.problem == nil, "A new version without a signature is not announced")
+    await app.check()
+    check(app.release == nil && app.problem == .notGenuine, "Whoever asks is told that it is not signed")
+    app = updater()
+    check(app.release == nil, "A version without a signature is not offered when the app opens again")
     network.answers[source.feed] = feed(tag: "v0.2.0", digest: digest(good))
     await app.checkIfDue(now: Date().addingTimeInterval(8 * 86_400))
     check(app.release?.version == AppVersion("0.2.0") && notified == ["0.2.0"], "The weekly check finds the new version and sends a notification")
@@ -233,10 +267,18 @@ func runChecks() async {
     check(app.problem == .cannotDownload && relaunched.isEmpty && app.release != nil, "A failed download can be tried again")
     network.answers[source.feed] = feed(tag: "v0.2.0", digest: digest(good))
     await app.check()
+    network.answers[app.release!.signature!] = signature(good)
     network.answers[app.release!.download] = Data("changed".utf8)
     await app.install()
     check(app.problem == .damaged && relaunched.isEmpty && version(of: installed) == "0.1.0", "A changed file is not installed")
     network.answers[app.release!.download] = good
+    network.answers[app.release!.signature!] = signature(good, by: otherKey)
+    await app.install()
+    check(app.problem == .notGenuine && relaunched.isEmpty && version(of: installed) == "0.1.0", "A file signed by somebody else is not installed, even with the right fingerprint")
+    network.answers[app.release!.signature!] = nil
+    await app.install()
+    check(app.problem == .cannotDownload && version(of: installed) == "0.1.0", "Without its signature a file is not installed")
+    network.answers[app.release!.signature!] = signature(good)
     await app.install()
     check(app.problem == nil && relaunched == [installed] && version(of: installed) == "0.2.0", "Install the update and open the app again")
     check(app.activity == .installing, "The button stays off until the app closes")

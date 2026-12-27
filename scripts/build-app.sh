@@ -44,9 +44,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.9.0</string>
+    <string>0.9.1</string>
     <key>CFBundleVersion</key>
-    <string>12</string>
+    <string>13</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSAppleEventsUsageDescription</key>
@@ -66,8 +66,21 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 # macOS needs a complete signature to show the notifications of the app.
+# The hardened runtime keeps the code of other programs out of the app, and out of the permissions
+# given to it. It allows only what is written here: asking the Finder for the selected file.
+cat > "$STAGE/entitlements.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+</dict>
+</plist>
+PLIST
 xattr -cr "$APP"
-codesign --force --sign - "$APP" 2>/dev/null
+strip -S -x "$APP/Contents/MacOS/ShortcutApp" 2>/dev/null
+codesign --force --options runtime --entitlements "$STAGE/entitlements.plist" --sign - "$APP" 2>/dev/null
 
 mkdir -p "$ROOT/dist"
 rm -rf "${ROOT:?}/dist/ShortcutApp.app"

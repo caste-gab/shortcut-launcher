@@ -325,7 +325,10 @@ public final class ShortcutStore {
     }
 
     public func importShortcuts(from data: Data) throws {
-        let imported = try JSONDecoder().decode([ShortcutDefinition].self, from: data)
+        try importShortcuts(JSONDecoder().decode([ShortcutDefinition].self, from: data))
+    }
+
+    public func importShortcuts(_ imported: [ShortcutDefinition]) throws {
         var ids = Set(shortcuts.map(\.id))
         var hotKeys = Set(shortcuts.map(\.hotKey))
         for shortcut in imported {

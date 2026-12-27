@@ -1,10 +1,10 @@
 "%@ serve già alla capsula. Scegli un’altra combinazione." = "%@ ya se usa en la cápsula. Elige otra combinación.";
 "15% di 80" = "15% de 80";
 "10 km in miglia" = "10 km en millas";
+"[%lld spazi]" = "[%lld espacios]";
 "\"comprare il latte" = "\"comprar leche";
 "\"chiamare Anna alle 18" = "\"llamar a Ana a las 18";
 "!fattura" = "!factura";
-"… e %lld altri comandi Terminale." = "… y más comandos de Terminal: %lld.";
 "%@ avvia già «%@». Scegli un’altra combinazione." = "%@ ya abre «%@». Elige otra combinación.";
 "%lld file selezionati" = "%lld archivos seleccionados";
 "%lld shortcut importate." = "%lld atajos importados.";
@@ -80,6 +80,7 @@
 "Comando interrotto." = "Comando detenido.";
 "Comando Terminale" = "Comando de Terminal";
 "Controlla automaticamente" = "Buscar automáticamente";
+"Controlla cosa aprono e con quali tasti. Importa solo da una fonte attendibile." = "Comprueba qué abren y con qué teclas. Importa solo de una fuente de confianza.";
 "Controlla i dati inseriti" = "Revisa los datos introducidos";
 "Controlla ora" = "Buscar ahora";
 "Controlla se c’è una versione più recente." = "Comprueba si hay una versión más reciente.";
@@ -103,6 +104,12 @@
 "Crea shortcut" = "Crear atajo";
 "Crea una shortcut" = "Crear un atajo";
 "Creo il PDF…" = "Creando el PDF…";
+"Importa" = "Importar";
+"Importare %lld shortcut?" = "¿Importar %lld atajos?";
+"Importare 1 shortcut?" = "¿Importar 1 atajo?";
+"La nuova versione non ha la firma di chi fa l’app, quindi non l’ho installata." = "La nueva versión no tiene la firma de quien hace la app, así que no se ha instalado.";
+"Nessuna shortcut da importare" = "No hay atajos que importar";
+"Non importate, perché usano tasti che servono a macOS e alle altre app:" = "No se importan, porque usan teclas que necesitan macOS y las demás apps:";
 "È disponibile la %@. Dopo l’aggiornamento l’app si riapre da sola." = "La versión %@ está disponible. Tras actualizar, la app se vuelve a abrir sola.";
 "È disponibile la versione %@" = "La versión %@ está disponible";
 "È la versione più recente. Ultimo controllo: %@." = "Es la versión más reciente. Última comprobación: %@.";
@@ -140,13 +147,11 @@
 "I pannelli di macOS la seguono dal prossimo avvio." = "Los paneles de macOS la siguen desde el próximo inicio.";
 "Icone a colori" = "Iconos de colores";
 "Il file contiene %lld shortcut con Comando Terminale. Il testo importato comparirà come bozza nella capsula: non verrà eseguito finché non premi Invio. Se lo esegui, userà i permessi del tuo utente. Importa solo da una fonte attendibile." = "Atajos con un comando de Terminal en este archivo: %lld. El texto importado aparecerá como borrador en la cápsula: no se ejecutará hasta que pulses Intro. Si lo ejecutas, usará los permisos de tu usuario. Importa solo desde una fuente de confianza.";
-"Il file contiene comandi Terminale" = "El archivo contiene comandos de Terminal";
 "Il file contiene shortcut duplicate o già presenti." = "El archivo contiene atajos duplicados o ya existentes.";
 "Il file non contiene shortcut valide." = "El archivo no contiene atajos válidos.";
 "Il file scaricato non è quello pubblicato, quindi non l’ho installato." = "El archivo descargado no es el publicado, así que no se ha instalado.";
 "Il file sorgente non è più disponibile o leggibile." = "El archivo de origen ya no está disponible o no se puede leer.";
 "Importa…" = "Importar…";
-"Importa comandi" = "Importar comandos";
 "Importa shortcut" = "Importar atajos";
 "Importazione non riuscita" = "No se pudo importar";
 "Impossibile aggiornare l’avvio al login" = "No se pudo cambiar la apertura al iniciar sesión";

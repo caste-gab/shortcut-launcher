@@ -186,7 +186,7 @@ Capsules appear with a small bounce, the keys go down while you record a hotkey,
 
 ### Updates
 
-The app looks for a new version every day, week, or month, or only when you ask, and sends a notification when it finds one. To install it, open the **Updates** page of Settings and click **Update**: the app downloads the new version from this page, checks that the file is the published one, replaces itself, and opens again. Your shortcuts and settings stay.
+The app looks for a new version every day, week, or month, or only when you ask, and sends a notification when it finds one. To install it, open the **Updates** page of Settings and click **Update**: the app downloads the new version from this page, checks that the file is signed with the key of whoever makes the app, replaces itself, and opens again. Your shortcuts and settings stay.
 
 ## Good to know
 
@@ -196,6 +196,7 @@ The app looks for a new version every day, week, or month, or only when you ask,
 - Timers and reminders ring while the app is open and the Mac is awake. One that ends in the meantime rings as soon as you open the app or wake the Mac.
 - macOS 27 also uses `⌘⇧Space`, to ask Siri about what is on the screen. If Siri opens instead of the quick search, choose another hotkey for it in Settings.
 - Versions up to 0.3.1 cannot read your shortcuts while one of them opens several things. Delete it before you go back to an older version.
+- Before it adds the shortcuts of a file, the app lists everything they open or run, with their hotkeys. It leaves out those that would take keys needed by macOS and other apps, such as `⌘V`.
 - Exported files contain the full paths of your apps and files, so check them before you share them.
 - Each Terminal command runs in its own shell with your user's permissions, so variables and aliases do not carry over. Interactive programs such as `sudo`, `vim`, or `python3` are not supported.
 - If another app changes a note while you are writing in it, both versions are kept.
@@ -221,6 +222,8 @@ You need Swift 6, from Xcode or its Command Line Tools. There are no third-party
 ./scripts/build-app.sh
 open dist/ShortcutApp.app
 ```
+
+A copy you build installs the updates published here. To publish your own, make a key with `swift scripts/update-key.swift create`, put its public half and your repository in `UpdateSource.gitHub`, and add to each release the zip and its signature, made with `swift scripts/update-key.swift sign FILE.zip`.
 
 macOS ties settings and permissions to the bundle identifier. To use your own, create `scripts/local.env`, which Git ignores, and keep the same one between builds:
 

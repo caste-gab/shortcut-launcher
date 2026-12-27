@@ -564,9 +564,10 @@ final class ShortcutAppModel: ObservableObject {
         transferSummary = nil
         do {
             let data = try Data(contentsOf: url)
-            let imported = try JSONDecoder().decode([ShortcutDefinition].self, from: data)
-            guard TerminalCommandImportConfirmation.confirm(imported) else { return }
-            try store.importShortcuts(from: data)
+            let file = ShortcutImport(try JSONDecoder().decode([ShortcutDefinition].self, from: data))
+            guard file.accepted.isEmpty && file.refused.isEmpty || file.confirm() else { return }
+            let imported = file.accepted
+            try store.importShortcuts(imported)
             updateFixedNames(in: store)
             shortcuts = store.shortcuts
             transferSummary = imported.count == 1

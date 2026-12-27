@@ -87,6 +87,8 @@ func literals(in source: String, file: String) -> [Literal] {
 
 /// Names and technical texts that are the same in every language.
 let untranslated: Set<String> = [
+    // The public key of the updates.
+    "YdPLku3RToArN/7xZcoyI5zFhJpFO2kq9XKxsuEw6Gw=",
     // The updates: names in the property list of an app, the request to GitHub, and the command that reopens the app.
     "CFBundleShortVersionString", "LSMinimumSystemVersion", "ShortcutLauncher", "User-Agent",
     "while /bin/kill -0 ", " 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open ",

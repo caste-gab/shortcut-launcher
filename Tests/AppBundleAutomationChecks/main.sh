@@ -15,3 +15,17 @@ if [ -z "$description" ]; then
 fi
 
 echo "PASS: app bundle declares NSAppleEventsUsageDescription"
+
+# Without the hardened runtime any program could load its own code in the app, and use its permissions.
+if ! codesign -dv "$app" 2>&1 | grep -q "flags=.*runtime"; then
+    echo "FAIL: the app is not signed with the hardened runtime"
+    exit 1
+fi
+echo "PASS: other programs cannot load code in the app"
+
+entitlements="$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -convert json -o - - 2>/dev/null || true)"
+if [ "$entitlements" != '{"com.apple.security.automation.apple-events":true}' ]; then
+    echo "FAIL: the app must have the entitlement for the selection of the Finder, and no other: $entitlements"
+    exit 1
+fi
+echo "PASS: the only entitlement is the one for the selection of the Finder"

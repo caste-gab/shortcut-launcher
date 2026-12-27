@@ -60,7 +60,7 @@ public enum UpdateFrequency: String, CaseIterable, Sendable {
 }
 
 public enum UpdateError: LocalizedError, Sendable {
-    case unreachable, noDownload, cannotDownload, damaged, notForThisMac, cannotReplace
+    case unreachable, noDownload, cannotDownload, damaged, notGenuine, notForThisMac, cannotReplace
 
     public var errorDescription: String? {
         switch self {
@@ -68,6 +68,7 @@ public enum UpdateError: LocalizedError, Sendable {
         case .noDownload: tr("L’ultima versione pubblicata non ha un file da installare.")
         case .cannotDownload: tr("Non riesco a scaricare l’aggiornamento. Verifica la connessione e riprova.")
         case .damaged: tr("Il file scaricato non è quello pubblicato, quindi non l’ho installato.")
+        case .notGenuine: tr("La nuova versione non ha la firma di chi fa l’app, quindi non l’ho installata.")
         case .notForThisMac: tr("La nuova versione non funziona su questo Mac.")
         case .cannotReplace: tr("Non posso sostituire l’app in questa cartella. Spostala in Applicazioni, riaprila e riprova.")
         }
@@ -78,15 +79,20 @@ public enum UpdateError: LocalizedError, Sendable {
 public struct UpdateSource: Sendable {
     public let feed: URL
     public let repository: URL
+    /// Checks the signature of the files. Its private half is not on GitHub: whoever got into the account
+    /// could publish a file, but not one that the app installs. See `scripts/update-key.swift`.
+    public let key: Curve25519.Signing.PublicKey
 
-    public init(feed: URL, repository: URL) {
+    public init(feed: URL, repository: URL, key: Curve25519.Signing.PublicKey) {
         self.feed = feed
         self.repository = repository
+        self.key = key
     }
 
     public static let gitHub = UpdateSource(
         feed: URL(string: "https://api.github.com/repos/caste-gab/shortcut-launcher/releases/latest")!,
-        repository: URL(string: "https://github.com/caste-gab/shortcut-launcher")!
+        repository: URL(string: "https://github.com/caste-gab/shortcut-launcher")!,
+        key: try! Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: "YdPLku3RToArN/7xZcoyI5zFhJpFO2kq9XKxsuEw6Gw=")!)
     )
 }
 
@@ -97,6 +103,8 @@ public struct AppRelease: Equatable, Sendable {
     public let download: URL
     /// The SHA-256 fingerprint GitHub calculated when the file was published.
     public let digest: String
+    /// The file with the signature of the download. Nil when there is none: this version cannot be installed.
+    public let signature: URL?
 
     private struct Answer: Decodable {
         struct Asset: Decodable {
@@ -126,14 +134,22 @@ public struct AppRelease: Equatable, Sendable {
         page = answer.html_url
         download = asset.browser_download_url
         self.digest = String(digest.dropFirst("sha256:".count))
+        signature = answer.assets.first { $0.name == asset.name + ".sig" }?.browser_download_url
+            .inside(place + "download/")
     }
+}
+
+private extension URL {
+    func inside(_ place: String) -> URL? { absoluteString.hasPrefix(place) ? self : nil }
 }
 
 public enum UpdateInstaller {
     /// Puts the app of a downloaded release in the place of the current one, which stays as it is
     /// when something is wrong. Returns the identifier of the new app.
     @discardableResult
-    public static func install(_ archive: Data, of release: AppRelease, over current: URL) throws -> String {
+    public static func install(
+        _ archive: Data, signature: Data, key: Curve25519.Signing.PublicKey, of release: AppRelease, over current: URL
+    ) throws -> String {
         let files = FileManager.default
         let folder = current.deletingLastPathComponent()
         // macOS runs an app that was never moved from Downloads in a temporary, read-only place.
@@ -145,6 +161,8 @@ public enum UpdateInstaller {
 
         let fingerprint = SHA256.hash(data: archive).map { String(format: "%02x", $0) }.joined()
         guard fingerprint == release.digest.lowercased() else { throw UpdateError.damaged }
+        guard let signature = Data(base64Encoded: signature, options: .ignoreUnknownCharacters),
+              key.isValidSignature(signature, for: archive) else { throw UpdateError.notGenuine }
         let app = try unpack(archive, in: staging)
         guard let bundle = Bundle(url: app), let identifier = bundle.bundleIdentifier,
               (bundle.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(AppVersion.init) == release.version,
