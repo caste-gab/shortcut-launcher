@@ -12,7 +12,7 @@ func settingsShortcutMatches(_ event: NSEvent) -> Bool {
 
 /// The hotkey pressed by the user, or nil without modifiers and for "⌘,", which opens the settings.
 func recordedHotKey(from event: NSEvent) -> ShortcutHotKey? {
-    let modifiers = heldModifiers(in: event)
+    let modifiers = heldModifiers(in: event.modifierFlags)
     guard !modifiers.isEmpty, !settingsShortcutMatches(event) else { return nil }
     return ShortcutHotKey(
         keyCode: event.keyCode,
@@ -22,12 +22,12 @@ func recordedHotKey(from event: NSEvent) -> ShortcutHotKey? {
     )
 }
 
-private func heldModifiers(in event: NSEvent) -> ShortcutModifiers {
+func heldModifiers(in flags: NSEvent.ModifierFlags) -> ShortcutModifiers {
     var modifiers: ShortcutModifiers = []
-    if event.modifierFlags.contains(.command) { modifiers.insert(.command) }
-    if event.modifierFlags.contains(.option) { modifiers.insert(.option) }
-    if event.modifierFlags.contains(.control) { modifiers.insert(.control) }
-    if event.modifierFlags.contains(.shift) { modifiers.insert(.shift) }
+    if flags.contains(.command) { modifiers.insert(.command) }
+    if flags.contains(.option) { modifiers.insert(.option) }
+    if flags.contains(.control) { modifiers.insert(.control) }
+    if flags.contains(.shift) { modifiers.insert(.shift) }
     return modifiers
 }
 
@@ -114,7 +114,7 @@ final class HotKeyRecorder: ObservableObject {
     /// Returns the event when it is not part of the choice.
     private func handle(_ event: NSEvent) -> NSEvent? {
         if event.type == .flagsChanged {
-            held = heldModifiers(in: event)
+            held = heldModifiers(in: event.modifierFlags)
             let symbols = held.symbols
             title = symbols.isEmpty ? Self.request : (symbols + ["…"]).joined(separator: " ")
             return event

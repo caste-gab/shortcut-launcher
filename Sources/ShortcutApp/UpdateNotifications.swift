@@ -42,6 +42,11 @@ final class UpdateNotifications: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 
+    /// Those still in Notification Center would open an app that knows nothing of them.
+    func forget() {
+        center?.removeAllDeliveredNotifications()
+    }
+
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification

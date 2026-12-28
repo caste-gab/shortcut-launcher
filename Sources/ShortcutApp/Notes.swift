@@ -40,6 +40,8 @@ final class NoteBook: ObservableObject {
     }
 
     var url: URL { folder.url }
+    /// In the folder of the app, and not in one that the user has chosen.
+    var isInOwnFolder: Bool { folder.url.standardizedFileURL.path.hasPrefix(support.standardizedFileURL.path + "/") }
     var lastRemoved: QuickNote? { removed.last }
 
     /// The user may have changed the files with another app.

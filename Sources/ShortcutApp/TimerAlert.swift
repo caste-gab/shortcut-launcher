@@ -56,6 +56,8 @@ final class TimerAlertCoordinator {
         model.ended += timers
         if window == nil {
             let panel = FloatingCapsulePanel(contentRect: .zero)
+            // Above the introduction too, if it is open.
+            panel.level = .statusBar
             let hostingView = FloatingCapsuleHostingView(rootView: TimerAlertView(
                 model: model,
                 stop: { [weak self] in self?.stop($0) },

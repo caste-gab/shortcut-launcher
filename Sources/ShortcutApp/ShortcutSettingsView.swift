@@ -63,6 +63,7 @@ struct ShortcutSettingsView: View {
     @AppStorage(AppLook.key) private var look = AppLook.initial
     @AppStorage(Motion.key) private var isAnimated = true
     @AppStorage(CapsuleSizePreference.key) private var capsuleSize = 1.0
+    @StateObject private var confirmation = ResetConfirmation()
     /// Told the height that shows the whole page, every time it changes.
     private let onHeightChange: (CGFloat) -> Void
 
@@ -200,6 +201,42 @@ struct ShortcutSettingsView: View {
         .buttonStyle(CapsuleButtonStyle())
         .disabled(model.store == nil)
         .modifier(SettingCapsule(systemImage: "arrow.up.arrow.down", color: .coral))
+
+        HStack(spacing: 10) {
+            CapsuleLabel(
+                title: tr("Introduzione"),
+                detail: tr("Quella del primo avvio: i tasti, la ricerca e le prime shortcut."),
+                detailLines: nil
+            )
+            Button(tr("Rivedi")) { model.onIntroduction?() }
+                .buttonStyle(CapsuleButtonStyle())
+        }
+        .disabled(model.store == nil)
+        .modifier(SettingCapsule(systemImage: "sparkles", color: .pink))
+
+        HStack(spacing: 10) {
+            CapsuleLabel(
+                title: tr("Ricomincia da capo"),
+                detail: tr("Toglie shortcut, appunti, timer e impostazioni, poi chiude l’app. Quando la riapri è come appena installata."),
+                detailLines: nil
+            )
+            Button(tr("Azzera…")) { confirmation.isShown = true }
+                .buttonStyle(CapsuleButtonStyle())
+        }
+        .modifier(SettingCapsule(systemImage: "arrow.counterclockwise", color: .coral))
+        .confirmationDialog(tr("Azzerare Shortcut Launcher?"), isPresented: $confirmation.isShown, titleVisibility: .visible) {
+            Button(tr("Azzera e chiudi"), role: .destructive) { model.reset() }
+            Button(tr("Annulla"), role: .cancel) {}
+        } message: {
+            Text(resetWarning)
+        }
+    }
+
+    private var resetWarning: String {
+        let files = model.notes.isInOwnFolder
+            ? tr("Le shortcut e gli appunti vanno nel Cestino, nella cartella ShortcutLauncherV2: da lì puoi riprenderli.")
+            : tr("Le shortcut vanno nel Cestino, nella cartella ShortcutLauncherV2: da lì puoi riprenderle. Gli appunti restano nella cartella che hai scelto.")
+        return files + " " + tr("Timer, promemoria e impostazioni invece si perdono.")
     }
 
     @ViewBuilder
@@ -591,6 +628,11 @@ private struct PageButton: View {
         .accessibilityValue(hasNews ? tr("Nuova versione disponibile") : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+}
+
+@MainActor
+private final class ResetConfirmation: ObservableObject {
+    @Published var isShown = false
 }
 
 private struct SettingCapsule: ViewModifier {

@@ -32,6 +32,10 @@ You need macOS 14 or later and a Mac with Apple silicon (M1 or later).
 4. Go to **System Settings → Privacy & Security**, scroll down to the message about Shortcut Launcher, and choose **Open Anyway**.
 5. Confirm. From then on the app opens normally.
 
+The first time, a short introduction with music covers the screen: keys fall on your desktop, you press two of them, and they become the search. Then you try it on a keyboard that follows yours, in the layout and language you use, and choose your first shortcuts. `Esc` skips it, and the speaker button turns off the music.
+
+<img src="docs/images/introduction.webp" width="830" alt="Two moments of the introduction. Press the keys: Option and Space, large, among many small keys. Now it is your turn: the search capsule with the text sa, and a keyboard with the key A pressed">
+
 ### Why does macOS block it?
 
 Apple checks only the apps of developers who pay for a yearly membership. Shortcut Launcher is a free, open source project and does not pay for it, so macOS cannot tell who made the app and warns you. The warning does not mean that something harmful was found.
@@ -208,10 +212,12 @@ Press `⌘,` to open them. They have four pages:
 
 | Page | What you choose |
 | --- | --- |
-| **General** | The Dock icon, opening at login, the hotkey that hides an app, the language, and your shortcuts in a JSON file, to export or import without replacing the ones you have |
+| **General** | The Dock icon, opening at login, the hotkey that hides an app, the language, your shortcuts in a JSON file, to export or import without replacing the ones you have, the introduction, to see it again, and **Start over** |
 | **Appearance** | The colors (all dark at first, colorful icons only, or colorful windows), the animations, one size for the search, Terminal, and conversion, from 80% to 200%, and whether the conversion menu stays open |
 | **Search** | The quick search hotkey, the search engine, what the search finds, the hotkey that opens a file in its app, the sound of the timers and reminders, the folder of the notes, and the keywords |
 | **Updates** | How often to look for a new version, and the button to install it |
+
+**Start over** takes the app back to when you installed it: it asks first, moves your shortcuts and notes to the Trash, clears the settings, the timers, and the reminders, and quits. Notes in a folder you chose stay where they are.
 
 ### Colors and animations
 
@@ -227,6 +233,8 @@ The app looks for a new version every day, week, or month, or only when you ask,
 
 ## Good to know
 
+- The introduction starts without music if you are already listening to something or use VoiceOver. It opens by itself only after a first installation, not after an update.
+- To take back what **Start over** removed, quit the app and move the folder `ShortcutLauncherV2` from the Trash to `~/Library/Application Support`. The permissions you gave in macOS stay as they are.
 - Hotkeys work while the app is open, even with all its windows closed.
 - After an update, macOS can ask again for the permissions to read the selection in the Finder and to see your folders.
 - If a shortcut and the quick search have the same hotkey, the shortcut wins.
@@ -287,6 +295,7 @@ The app uses SwiftUI and AppKit.
 | `Sources/ShortcutCore` | Shortcuts, storage, Terminal commands, and languages |
 | `Sources/ShortcutConversion` | File conversion |
 | `Resources` | Translations, one folder for each language |
+| `Assets` | The icon, and the music of the introduction, which `scripts/make-music.swift` calculates from nothing |
 | `Tests` | Checks for single parts of the interface |
 
 Run the main checks:

@@ -12,8 +12,11 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var settingsShortcutMonitor: Any?
+    private let introduction = IntroductionCoordinator()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Before the first check for updates, which leaves a trace.
+        let isNew = IntroductionPreference.isNeeded(in: .standard, hasBeenUsed: model.hasBeenUsed)
         configureMainMenu()
         configureStatusItem()
         model.onLanguageChange = { [weak self] in self?.updateLanguage() }
@@ -22,6 +25,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             [self?.mainWindow?.window, self?.settingsWindow].compactMap { $0 }.forEach(CapsuleStyle.apply)
         }
         model.onLaunchFailure = { [weak self] in self?.showMainWindow(nil) }
+        model.onIntroduction = { [weak self] in self?.showIntroduction() }
         model.updateNotifications.onOpen = { [weak self] in self?.showUpdates(nil) }
         model.updateNotifications.start()
         model.updater.start()
@@ -38,6 +42,46 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             return nil
         }
         mainWindow = MainWindow(model: model) { [weak self] in self?.showSettings(nil) }
+        if isNew { showIntroduction() } else { showMainWindow(nil) }
+    }
+
+    // MARK: Introduction
+
+    private func showIntroduction() {
+        introduction.onScreenChange = { [weak self] in
+            // From the start, where the screens are now.
+            self?.introduction.close()
+            self?.showIntroduction()
+        }
+        let button = statusItem?.button
+        guard !introduction.isOpen, model.store != nil, let screen = button?.window?.screen ?? NSScreen.main else { return showMainWindow(nil) }
+        mainWindow?.window.orderOut(nil)
+        settingsWindow?.orderOut(nil)
+        let new = model.beginIntroduction(on: screen.frame.size)
+        if let icon = button?.window?.frame, isInSight(icon, on: screen) {
+            new.icon = CGPoint(x: icon.midX - screen.frame.minX, y: screen.frame.maxY - icon.midY)
+        }
+        new.onEnd = { [weak self] in self?.endIntroduction($0) }
+        introduction.show(new, on: screen)
+    }
+
+    /// Without room in the menu bar, macOS leaves an icon behind the camera or outside the screen.
+    private func isInSight(_ icon: CGRect, on screen: NSScreen) -> Bool {
+        screen.frame.contains(CGPoint(x: icon.midX, y: icon.midY)) && icon.minX >= screen.auxiliaryTopRightArea?.minX ?? 0
+    }
+
+    private func endIntroduction(_ end: Introduction.End) {
+        IntroductionPreference.finish(in: .standard)
+        introduction.close()
+        model.endIntroduction(end)
+        if !end.isSkipped {
+            // Here it is.
+            statusItem?.button?.highlight(true)
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(0.45))
+                self?.statusItem?.button?.highlight(false)
+            }
+        }
         showMainWindow(nil)
     }
 
@@ -145,19 +189,24 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     }
 
     @objc private func openTimers(_ sender: Any?) {
+        model.introduction?.skip()
         model.openSearch(text: "timer")
     }
 
     @objc private func openQuickSearch(_ sender: Any?) {
+        model.introduction?.skip()
         model.openQuickSearch()
     }
 
     @objc private func launchShortcut(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }
+        model.introduction?.skip()
         model.launch(id: id)
     }
 
     @objc private func showMainWindow(_ sender: Any?) {
+        // It would be behind the introduction.
+        model.introduction?.skip()
         mainWindow?.window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
@@ -168,6 +217,7 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     }
 
     @objc private func showSettings(_ sender: Any?) {
+        model.introduction?.skip()
         if settingsWindow?.isVisible != true { model.transferSummary = nil }
         if settingsWindow == nil {
             let window = NSWindow(
@@ -217,12 +267,17 @@ final class ShortcutAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         _ sender: NSApplication,
         hasVisibleWindows flag: Bool
     ) -> Bool {
+        guard !introduction.isOpen else {
+            introduction.raise()
+            return false
+        }
         if !flag { showMainWindow(nil) }
         return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        model.webSearch.saveNote()
+        // An open note would bring back the folder that has just been removed.
+        if let reset = model.pendingReset { reset.removeSettings() } else { model.webSearch.saveNote() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -281,6 +336,16 @@ final class ShortcutAppModel: ObservableObject {
     var onListStep: (() -> Void)?
     @Published private(set) var launchesAtLogin = SMAppService.mainApp.status == .enabled
     @Published private(set) var loginItemNeedsApproval = SMAppService.mainApp.status == .requiresApproval
+    /// The introduction on the screen: until it ends, the keys are its own.
+    private(set) var introduction: Introduction?
+    private var introductionUpdates: Set<AnyCancellable> = []
+    /// Asked to show it, the first time or again.
+    var onIntroduction: (() -> Void)?
+    /// Whether the app was already on this Mac, also in a version without introduction.
+    let hasBeenUsed: Bool
+    /// What the app has saved is on its way out: it finishes when the app quits.
+    private(set) var pendingReset: AppReset?
+    private let support: URL
     @Published private(set) var fileAccessIsRefused = false
     private var isCheckingFileAccess = false
     @Published var settingsPage = SettingsPage.general
@@ -298,6 +363,7 @@ final class ShortcutAppModel: ObservableObject {
     static let support = URL.applicationSupportDirectory.appendingPathComponent("ShortcutLauncherV2", isDirectory: true)
 
     init(support supportURL: URL = support) {
+        support = supportURL
         let applicationCatalog = ApplicationCatalog()
         self.applicationCatalog = applicationCatalog
         let timers = TimerCenter()
@@ -311,8 +377,10 @@ final class ShortcutAppModel: ObservableObject {
         let updateNotifications = UpdateNotifications()
         self.updateNotifications = updateNotifications
         updater = AppUpdater(notify: updateNotifications.announce)
+        let file = supportURL.appendingPathComponent("shortcuts.json")
+        hasBeenUsed = updater.lastCheck != nil || FileManager.default.fileExists(atPath: file.path)
         do {
-            store = try ShortcutStore(fileURL: supportURL.appendingPathComponent("shortcuts.json"))
+            store = try ShortcutStore(fileURL: file)
             if let store { updateFixedNames(in: store) }
             shortcuts = store?.shortcuts ?? []
         } catch {
@@ -326,8 +394,60 @@ final class ShortcutAppModel: ObservableObject {
         }
         applicationCatalog.refresh()
         hotKeys.onQuickSearch = { [weak self] in
-            Task { @MainActor in self?.openQuickSearch() }
+            Task { @MainActor in
+                // The introduction waits for its own combination in the place of this one.
+                if let introduction = self?.introduction { introduction.combine() } else { self?.openQuickSearch() }
+            }
         }
+    }
+
+    // MARK: Introduction
+
+    func beginIntroduction(on size: CGSize) -> Introduction {
+        applicationCatalog.refresh()
+        let introduction = Introduction(
+            layout: IntroductionLayout(size: size), shortcuts: shortcuts, applications: applicationCatalog.applications,
+            options: SearchOptions.value(from: .standard), quickSearch: quickSearchHotKey, startsAtLogin: launchesAtLogin, isCalm: !Motion.isOn
+        )
+        self.introduction = introduction
+        let music = NowPlayingCenter()
+        introductionUpdates = [
+            applicationCatalog.$applications.dropFirst().sink { [weak introduction] in introduction?.applications = $0 },
+            // For who writes about it in the capsule of the introduction, as in the real one.
+            music.$state.sink { [weak introduction] in
+                introduction?.search.player = $0
+                // Two songs at the same time are too many.
+                if case .item(let item) = $0, item.isPlaying { introduction?.hasMusic = false }
+            },
+            introduction.search.$query.map(MusicRequest.isStarting).removeDuplicates().sink { [weak self] isAsked in
+                if isAsked { music.start { self?.introduction != nil } } else { music.stop() }
+            }
+        ]
+        // macOS tells this combination also to who does not have the keyboard, and to more than one app.
+        hotKeys.register([])
+        _ = hotKeys.registerQuickSearch(introduction.hotKey)
+        introduction.onOpening = { [weak self] in self?.hotKeys.unregisterQuickSearch() }
+        return introduction
+    }
+
+    func endIntroduction(_ end: Introduction.End) {
+        introduction = nil
+        introductionUpdates = []
+        var problems: [String] = []
+        for ready in end.shortcuts {
+            do {
+                try store?.create(name: ready.choice.title, action: ready.action, hotKey: ready.hotKey)
+            } catch { problems.append(error.localizedDescription) }
+        }
+        shortcuts = store?.shortcuts ?? []
+        refreshHotKeys()
+        if !end.isSkipped, end.startsAtLogin != launchesAtLogin {
+            setLaunchAtLogin(end.startsAtLogin)
+            // The settings are closed: it is said in the main window.
+            if let settingsError { problems.append(settingsError.message) }
+            settingsError = nil
+        }
+        if let problem = problems.first { errorMessage = problem }
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
@@ -402,6 +522,22 @@ final class ShortcutAppModel: ObservableObject {
 
     func dismissSettingsError() {
         settingsError = nil
+    }
+
+    /// Takes away everything the app has saved, and quits: the next time it is as if it had just been installed.
+    func reset() {
+        webSearch.close()
+        let reset = AppReset(support: support)
+        do {
+            try reset.removeFiles()
+        } catch {
+            settingsError = SettingsError(title: tr("Impossibile azzerare l’app"), message: error.localizedDescription)
+            return
+        }
+        pendingReset = reset
+        if SMAppService.mainApp.status != .notRegistered { try? SMAppService.mainApp.unregister() }
+        updateNotifications.forget()
+        NSApplication.shared.terminate(nil)
     }
 
     func refreshLoginItemStatus() {

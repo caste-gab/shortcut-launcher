@@ -458,6 +458,18 @@ private struct CapsuleButtonBody: View {
     }
 }
 
+private struct PopsInKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// False for a capsule that appears in the place of something that has already moved.
+    var popsIn: Bool {
+        get { self[PopsInKey.self] }
+        set { self[PopsInKey.self] = newValue }
+    }
+}
+
 @MainActor
 private final class PopInState: ObservableObject {
     @Published var isShown = !Motion.isOn
@@ -465,13 +477,16 @@ private final class PopInState: ObservableObject {
 
 /// A floating capsule appears with a small bounce. It can be used at once: the keyboard does not wait for it.
 struct PopIn: ViewModifier {
+    @Environment(\.popsIn) private var popsIn
     @StateObject private var state = PopInState()
+
+    private var isShown: Bool { state.isShown || !popsIn }
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(state.isShown ? 1 : 0.88, anchor: .top)
+            .scaleEffect(isShown ? 1 : 0.88, anchor: .top)
             // Never quite invisible: SwiftUI does not give the keyboard to what cannot be seen.
-            .opacity(state.isShown ? 1 : 0.02)
+            .opacity(isShown ? 1 : 0.02)
             .onAppear {
                 guard !state.isShown else { return }
                 // In the next turn: started together, the bounce makes SwiftUI forget who asked for the keyboard.
@@ -494,6 +509,8 @@ final class FloatingCapsulePanel: NSPanel {
     var onModifiersChange: ((NSEvent.ModifierFlags) -> Void)?
     var onBecomeKey: (() -> Void)?
     var onResignKey: (() -> Void)?
+    /// A key that goes up, a modifier, or the pointer that moves.
+    var onOther: ((NSEvent) -> Void)?
 
     init(contentRect: NSRect) {
         super.init(
@@ -546,6 +563,7 @@ final class FloatingCapsulePanel: NSPanel {
         let isComposingText = (firstResponder as? NSTextView)?.hasMarkedText() == true
         if event.type == .keyDown, !isComposingText, onKeyDown?(event) == true { return }
         if event.type == .flagsChanged { onModifiersChange?(event.modifierFlags) }
+        if [.keyUp, .mouseMoved, .flagsChanged].contains(event.type) { onOther?(event) }
         super.sendEvent(event)
     }
 }

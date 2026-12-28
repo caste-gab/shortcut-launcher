@@ -44,11 +44,14 @@ public struct ShortcutHotKey: Codable, Equatable, Hashable, Sendable {
     }
 
     public var displayText: String {
-        (modifiers.symbols + [keyText]).joined(separator: " ")
+        (modifiers.symbols + [keyName]).joined(separator: " ")
     }
 
+    /// The modifiers as they are written in a sentence.
+    public var modifierNames: String { modifiers.symbols.joined(separator: " ") }
+
     /// Special keys are recorded as invisible characters, so their symbol comes from the physical key.
-    private var keyText: String {
+    public var keyName: String {
         if keyCode == 49 { return tr("Spazio") }
         if let symbol = Self.specialKeySymbols[keyCode] { return symbol }
         let isVisible = keyLabel.unicodeScalars.contains {

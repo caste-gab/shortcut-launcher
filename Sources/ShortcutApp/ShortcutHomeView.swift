@@ -84,11 +84,15 @@ struct ShortcutHomeView: View {
                 title: tr("Crea la tua prima shortcut"),
                 detail: tr("Apri app, siti e file con un clic o una combinazione di tasti.")
             )
-            Button(tr("Crea shortcut")) {
-                model.beginEditing()
+            HStack(spacing: CapsuleStyle.spacing) {
+                Button(tr("Rivedi l’introduzione")) { model.onIntroduction?() }
+                    .buttonStyle(CapsuleButtonStyle())
+                Button(tr("Crea shortcut")) {
+                    model.beginEditing()
+                }
+                .buttonStyle(CapsuleButtonStyle(kind: .primary))
+                .keyboardShortcut(.defaultAction)
             }
-            .buttonStyle(CapsuleButtonStyle(kind: .primary))
-            .keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(32)

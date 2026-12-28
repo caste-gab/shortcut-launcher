@@ -94,6 +94,10 @@ let untranslated: Set<String> = [
     // The same for the screen and the theme, and two names that do not change with the language.
     "AppleInterfaceStyle", "Dark", "SACLockScreenImmediate", "SLSSetAppearanceThemeLegacy", "SkyLight", "CGSSessionScreenIsLocked",
     "Mac", "VPN",
+    // Written on the keys of every American MacBook, in any language.
+    "Touch ID", "caps lock",
+    // Folders of macOS.
+    "Caches", "HTTPStorages", "WebKit",
     // The public key of the updates.
     "YdPLku3RToArN/7xZcoyI5zFhJpFO2kq9XKxsuEw6Gw=",
     // The updates: names in the property list of an app, the request to GitHub, and the command that reopens the app.
