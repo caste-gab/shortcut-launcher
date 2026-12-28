@@ -32,9 +32,7 @@ You need macOS 14 or later and a Mac with Apple silicon (M1 or later).
 4. Go to **System Settings → Privacy & Security**, scroll down to the message about Shortcut Launcher, and choose **Open Anyway**.
 5. Confirm. From then on the app opens normally.
 
-The first time, a short introduction with music covers the screen: keys fall on your desktop, you press two of them, and they become the search. Then you try it on a keyboard that follows yours, in the layout and language you use, and choose your first shortcuts. `Esc` skips it, and the speaker button turns off the music.
-
-<img src="docs/images/introduction.webp" width="830" alt="Two moments of the introduction. Press the keys: Option and Space, large, among many small keys. Now it is your turn: the search capsule with the text sa, and a keyboard with the key A pressed">
+The first time, a short introduction shows you how the app works. `Esc` skips it, and you can see it again from Settings.
 
 ### Why does macOS block it?
 
@@ -233,7 +231,7 @@ The app looks for a new version every day, week, or month, or only when you ask,
 
 ## Good to know
 
-- The introduction starts without music if you are already listening to something or use VoiceOver. It opens by itself only after a first installation, not after an update.
+- The introduction opens by itself only after a first installation, not after an update.
 - To take back what **Start over** removed, quit the app and move the folder `ShortcutLauncherV2` from the Trash to `~/Library/Application Support`. The permissions you gave in macOS stay as they are.
 - Hotkeys work while the app is open, even with all its windows closed.
 - After an update, macOS can ask again for the permissions to read the selection in the Finder and to see your folders.
@@ -295,7 +293,7 @@ The app uses SwiftUI and AppKit.
 | `Sources/ShortcutCore` | Shortcuts, storage, Terminal commands, and languages |
 | `Sources/ShortcutConversion` | File conversion |
 | `Resources` | Translations, one folder for each language |
-| `Assets` | The icon, and the music of the introduction, which `scripts/make-music.swift` calculates from nothing |
+| `Assets` | The icon, and the music that `scripts/make-music.swift` calculates from nothing |
 | `Tests` | Checks for single parts of the interface |
 
 Run the main checks:
